@@ -5,6 +5,7 @@ import {
   ArrowUpIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  EyeIcon,
   KeyRoundIcon,
   LockIcon,
   PencilIcon,
@@ -28,6 +29,7 @@ import { useAction, useLoad } from "@/hooks";
 import { cn } from "@/lib/utils";
 import type { ColumnInfo, SqlService, TableDetail } from "@/types";
 import { RowModal, type RowEdit } from "./RowModal";
+import { RowViewModal, type RowView } from "./RowViewModal";
 import { BooleanSelect, inputAttrs, valueKind } from "./ValueInput";
 import { WhereInput } from "./WhereInput";
 
@@ -73,6 +75,7 @@ export function RowsGrid({
   const [editing, setEditing] = useState<Editing>();
   // The row dialog: inserting a new row, or editing one on this page.
   const [rowDialog, setRowDialog] = useState<"insert" | RowEdit>();
+  const [viewing, setViewing] = useState<RowView>();
   const { busy, error, run, clearError } = useAction();
 
   // Selection and edits are row indexes into the current page, so they don't survive a different page.
@@ -224,13 +227,13 @@ export function RowsGrid({
         <GridContainer fill>
           <TableHeader>
             <TableRow>
-              {editable && (
-                <TableHead className="w-14 pl-0! md:pl-0!">
-                  {/* No left padding: the edit button's own padding sets the row's edge (! beats the grid's edge padding). */}
-                  {/* Lined up with the row checkboxes, which follow each row's edit button. */}
-                  <Checkbox className="ml-7.5" checked={allSelected} onCheckedChange={toggleAll} aria-label="Select all rows on this page" />
-                </TableHead>
-              )}
+              <TableHead className={cn("pl-0! md:pl-0!", editable ? "w-20" : "w-8")}>
+                {/* No left padding: the view button's own padding sets the row's edge (! beats the grid's edge padding). */}
+                {/* Lined up with the row checkboxes, which follow each row's view and edit buttons. */}
+                {editable && (
+                  <Checkbox className="ml-15" checked={allSelected} onCheckedChange={toggleAll} aria-label="Select all rows on this page" />
+                )}
+              </TableHead>
               {columns.map((c) => (
                 <TableHead key={c}>
                   <button className="inline-flex items-center gap-1 font-mono text-xs hover:text-foreground" onClick={() => sortBy(c)} title="Sort">
@@ -253,37 +256,55 @@ export function RowsGrid({
           <TableBody>
             {pageRows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={columns.length + (editable ? 1 : 0)} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={columns.length + 1} className="py-8 text-center text-muted-foreground">
                   {where ? "No rows match the filter." : "No rows."}
                 </TableCell>
               </TableRow>
             )}
             {pageRows.map((row, r) => (
               <TableRow key={r} className="group/row" data-state={selected.has(r) ? "selected" : undefined}>
-                {editable && (
-                  <TableCell className="w-14 pl-0! md:pl-0!">
-                    <div className="flex items-center gap-1.5">
-                      {/* Shown on the hovered (or focused) row: the whole row in the insert dialog, filled in for an update. */}
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        className="text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-foreground focus-visible:opacity-100"
-                        aria-label={`Edit row ${first + r + 1}`}
-                        title="Edit row"
-                        onClick={() =>
-                          setRowDialog({
-                            key: keyOf(r),
-                            values: Object.fromEntries(columns.map((name, c) => [name, row[c] ?? null])),
-                            clipped: new Set(columns.filter((_, c) => clipped.has(`${r}:${c}`))),
-                          })
-                        }
-                      >
-                        <PencilIcon />
-                      </Button>
-                      <Checkbox checked={selected.has(r)} onCheckedChange={() => toggle(r)} aria-label={`Select row ${first + r + 1}`} />
-                    </div>
-                  </TableCell>
-                )}
+                <TableCell className={cn("pl-0! md:pl-0!", editable ? "w-20" : "w-8")}>
+                  <div className="flex items-center gap-1.5">
+                    {/* Shown on the hovered (or focused) row, like the edit button: the whole row, read-only. */}
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-foreground focus-visible:opacity-100"
+                      aria-label={`View row ${first + r + 1}`}
+                      title="View row"
+                      onClick={() =>
+                        setViewing({
+                          values: columns.map((name, c) => [name, row[c] ?? null]),
+                          clipped: new Set(columns.filter((_, c) => clipped.has(`${r}:${c}`))),
+                        })
+                      }
+                    >
+                      <EyeIcon />
+                    </Button>
+                    {editable && (
+                      <>
+                        {/* Shown on the hovered (or focused) row: the whole row in the insert dialog, filled in for an update. */}
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          className="text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-foreground focus-visible:opacity-100"
+                          aria-label={`Edit row ${first + r + 1}`}
+                          title="Edit row"
+                          onClick={() =>
+                            setRowDialog({
+                              key: keyOf(r),
+                              values: Object.fromEntries(columns.map((name, c) => [name, row[c] ?? null])),
+                              clipped: new Set(columns.filter((_, c) => clipped.has(`${r}:${c}`))),
+                            })
+                          }
+                        >
+                          <PencilIcon />
+                        </Button>
+                        <Checkbox checked={selected.has(r)} onCheckedChange={() => toggle(r)} aria-label={`Select row ${first + r + 1}`} />
+                      </>
+                    )}
+                  </div>
+                </TableCell>
                 {row.map((cell, c) =>
                   editing?.row === r && editing.column === c ? (
                     <TableCell key={c} className="px-1 py-0.5">
@@ -328,6 +349,7 @@ export function RowsGrid({
           </Button>
         </div>
       </div>
+      {viewing && <RowViewModal table={table} row={viewing} onClose={() => setViewing(undefined)} />}
       {rowDialog && (
         <RowModal
           app={app}
