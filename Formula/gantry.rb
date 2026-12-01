@@ -5,8 +5,8 @@
 class Gantry < Formula
   desc "Per-app local infrastructure (databases, queues, caches) in Docker"
   homepage "https://github.com/sol-foundry/gantry"
-  url "https://github.com/sol-foundry/gantry/releases/download/v0.4.4/gantry-0.4.4.tar.gz"
-  sha256 "e03a20117b4da395038361542911f1aa060fed57fe7ef2602b06d03e31820953"
+  url "https://github.com/sol-foundry/gantry/releases/download/v0.4.5/gantry-0.4.5.tar.gz"
+  sha256 "9cfba87669380d2a753c59c70d80a3e92f2ac9128356e102298e998edb090a63"
   license "Apache-2.0"
 
   depends_on "openjdk"
