@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { DatabaseIcon, DownloadCloudIcon, FileCodeIcon, ListIcon, TerminalSquareIcon } from "lucide-react";
 import { api } from "@/api";
 import { ErrorAlert, IconStrip, STRIP_BUTTON } from "@/components/common";
+import { AsideResizer, useAsideWidth } from "@/components/db/AsideResizer";
 import { DatabaseOverview } from "@/components/db/DatabaseOverview";
 import { DdlReviewModal, type PendingDdl } from "@/components/db/DdlReviewModal";
 import { type TableRef } from "@/components/db/format";
@@ -36,6 +37,7 @@ const STATUS_POLL_MS = 5000;
 export function DatabasePage({ app, service, table }: { app: string; service: SqlService; table?: string[] }) {
   const info = useLoad(() => api.db(app, service).info(), [app, service]);
   const [creating, setCreating] = useState(false);
+  const [asideWidth, setAsideWidth] = useAsideWidth();
   const [pending, setPending] = useState<PendingDdl>();
   const [refreshKey, setRefreshKey] = useState(0);
   const [syncing, setSyncing] = useState(false);
@@ -141,7 +143,7 @@ export function DatabasePage({ app, service, table }: { app: string; service: Sq
             </IconStrip>
           </HeaderSlot>
           <TabsContent value="browse" className="flex min-h-0">
-            <ScrollArea className="w-64 shrink-0">
+            <ScrollArea className="shrink-0" style={{ width: asideWidth }}>
               <TablesAside
                 info={data}
                 selected={selected}
@@ -155,7 +157,7 @@ export function DatabasePage({ app, service, table }: { app: string; service: Sq
                 onRefresh={refresh}
               />
             </ScrollArea>
-            <Separator orientation="vertical" />
+            <AsideResizer width={asideWidth} onChange={setAsideWidth} />
             {/* A table fills the pane and scrolls its rows itself; everything else scrolls in the padded pane. */}
             {selected && data ? (
               <TableView
