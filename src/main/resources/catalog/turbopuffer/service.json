@@ -5,6 +5,7 @@
   "options": {
     "api_key": "",
     "region": "gcp-us-central1",
+    "endpoint": "https://{{opt.region}}.turbopuffer.com",
     "namespace_prefix": "{{app_id}}-",
     "projection": "pca"
   },
@@ -15,11 +16,14 @@
       "help": "A turbopuffer API key. Use a development project's key, not production's. Never exported or shared."
     },
     "region": {
-      "help": "The turbopuffer region the API calls go to, such as gcp-us-central1 or aws-us-east-1."
+      "help": "The turbopuffer region the API calls go to, such as gcp-us-east4 or aws-us-east-1. gcp-us-central1 is compute-constrained, so turbopuffer asks new workloads to pick another."
     },
     "projection": {
       "choices": ["pca", "umap"],
       "help": "How the explorer flattens vectors to 2D for its scatter plot: pca is fast and repeatable, umap shows clusters more clearly but is slower and varies a little between runs. Can be changed any time."
+    },
+    "endpoint": {
+      "help": "The API's base URL. Follows region; set it only for a dedicated or BYOC cluster."
     },
     "namespace_prefix": {
       "help": "Put in front of every namespace the app creates, so apps in one turbopuffer project stay apart. Gantry's explorer and sync only touch namespaces with this prefix."
@@ -28,7 +32,7 @@
   "env": {
     "TURBOPUFFER_API_KEY": "{{opt.api_key}}",
     "TURBOPUFFER_REGION": "{{opt.region}}",
-    "TURBOPUFFER_BASE_URL": "https://{{opt.region}}.turbopuffer.com",
+    "TURBOPUFFER_BASE_URL": "{{opt.endpoint}}",
     "TURBOPUFFER_NAMESPACE_PREFIX": "{{opt.namespace_prefix}}"
   },
   "ui": {

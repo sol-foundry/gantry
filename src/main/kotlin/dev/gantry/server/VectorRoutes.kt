@@ -1,0 +1,89 @@
+package dev.gantry.server
+
+import dev.gantry.engine.GantryException
+import dev.gantry.vector.SearchRequest
+import dev.gantry.vector.VectorExplorer
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingContext
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.route
+import io.ktor.server.util.getOrFail
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+private const val PAGE_DEFAULT = 100
+private const val SAMPLE_DEFAULT = 500
+private const val SEARCH_DEFAULT = 20
+
+@Serializable
+private data class RowsResponse(
+    val rows: List<JsonObject>,
+    val next: JsonElement? = null,
+)
+
+@Serializable
+private data class SampleResponse(
+    val rows: List<JsonObject>,
+)
+
+@Serializable
+private data class SearchResponse(
+    val rows: List<JsonObject>,
+)
+
+/** Explorer routes for the app's vector services (turbopuffer): namespaces, schema, rows, search and a sample to plot. */
+internal fun Route.vectorRoutes(explorer: VectorExplorer) {
+    route("/apps/{app}/vector") {
+        get("/namespaces") { call.respond(blocking { explorer.namespaces(app()) }) }
+        get("/namespace") { call.respond(blocking { explorer.namespace(app(), call.request.queryParameters.getOrFail("name")) }) }
+        get("/rows") {
+            val q = call.request.queryParameters
+            val page =
+                blocking {
+                    explorer.rows(
+                        app(),
+                        q.getOrFail("name"),
+                        q["limit"]?.toIntOrNull() ?: PAGE_DEFAULT,
+                        q["after"]?.let(::json),
+                        q["filters"]?.let(::json),
+                    )
+                }
+            call.respond(RowsResponse(page.rows, page.next))
+        }
+        get("/sample") {
+            val q = call.request.queryParameters
+            call.respond(
+                SampleResponse(blocking { explorer.sample(app(), q.getOrFail("name"), q["limit"]?.toIntOrNull() ?: SAMPLE_DEFAULT) }),
+            )
+        }
+        post("/search") {
+            val name = call.request.queryParameters.getOrFail("name")
+            val request = call.receive<SearchRequest>().let { if (it.limit <= 0) it.copy(limit = SEARCH_DEFAULT) else it }
+            call.respond(SearchResponse(blocking { explorer.search(app(), name, request) }))
+        }
+        post("/namespace/delete") {
+            blocking { explorer.delete(app(), call.request.queryParameters.getOrFail("name")) }
+            call.respond(Ok())
+        }
+    }
+}
+
+/** A query-string value that is JSON (an id, a filter); a bare word is taken as a string id. */
+private fun json(text: String): JsonElement =
+    try {
+        Json.parseToJsonElement(text)
+    } catch (e: SerializationException) {
+        throw GantryException("not valid JSON: $text")
+    }
+
+private suspend fun <T> blocking(work: () -> T): T = withContext(Dispatchers.IO) { work() }
+
+private fun RoutingContext.app(): String = call.parameters.getOrFail("app")

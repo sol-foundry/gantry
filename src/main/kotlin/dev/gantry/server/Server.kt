@@ -26,6 +26,7 @@ import dev.gantry.gateway.parseGatewayConfig
 import dev.gantry.gateway.saveGatewayConfig
 import dev.gantry.gateway.socketStatus
 import dev.gantry.share.Importer
+import dev.gantry.vector.VectorExplorer
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.defaultForFilePath
@@ -101,6 +102,7 @@ fun Application.dashboardModule(
             val migrations = Migrations(engine)
             apiRoutes(engine, migrations, QueueExplorer(engine), authorizers)
             databaseRoutes(DatabaseExplorer(engine, migrations), migrations)
+            vectorRoutes(VectorExplorer(engine))
             shareRoutes(engine, sync, importer)
         }
         // Unknown API paths are a client bug, not a page: answer 404 rather than the SPA's index.html.
