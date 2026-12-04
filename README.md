@@ -1,6 +1,6 @@
 # Gantry
 
-**Give every microservice its own local stack.** Gantry runs real Postgres, MySQL, Valkey, SQS (ElasticMQ), Kafka
+**Give every microservice its own local stack.** Gantry runs real Postgres (with optional pgvector), MySQL, Valkey, SQS (ElasticMQ), Kafka
 and Temporal for each of your services in Docker on your laptop, so you build and test against the real thing
 before anything launches to staging or production.
 
@@ -12,6 +12,8 @@ Cursor, Codex) look up an app's connection details themselves over MCP.
 - Every app is an isolated Docker Compose project with its own ports, so apps never clash.
 - No cloud account, VPN or shared queues: everything runs on your machine.
 - Built-in explorers for databases and queues; RedisInsight, the Temporal UI and Kafka UI come with their services.
+- Vector search both ways: Postgres with [pgvector](#vector-search) on your machine, or your hosted
+  [turbopuffer](#vector-search) project, with an explorer, a 2D plot of your embeddings and a sync from stage.
 - Postgres and MySQL run [Flyway](https://flywaydb.org) migrations from your service's own folder, and can be
   synced from a source database such as stage.
 - An API gateway in front of your app checks logins (Firebase, Cognito, Supabase, JWT or your own code) for REST
@@ -168,7 +170,7 @@ can run SQL and manage containers.
 
 | Name | What it runs | Options (`--set key=value`) |
 |---|---|---|
-| `postgres` | PostgreSQL | `version`, `name`, `user`, `password` (generated), `migrations`, `migrate_on_up`, `query_log*` |
+| `postgres` | PostgreSQL, optionally with pgvector; see [Vector search](#vector-search) | `version`, `name`, `user`, `password` (generated), `migrations`, `migrate_on_up`, `pgvector`, `projection`, `query_log*` |
 | `valkey` | Valkey, Redis-compatible, plus RedisInsight as its UI | `version`, `maxmemory`, `persist` |
 | `elasticmq` | SQS-compatible queue | `queues`, `max_receive_count` |
 | `temporal` | Temporal dev server | `version`, `search_attributes` |
@@ -176,6 +178,7 @@ can run SQL and manage containers.
 | `mysql` | MySQL | `version`, `name`, `user`, `password`, `root_password` (generated), `migrations`, `migrate_on_up`, `query_log*` |
 | `gateway` | API gateway for REST (Apache APISIX) and WebSocket on one port, with login checks; see [API gateway](#api-gateway) | `version`, `upstream`, `node_version` |
 | `dynamodb` | Amazon DynamoDB Local, plus DynamoDB Admin as its UI | `version`, `tables`, `persist` |
+| `turbopuffer` | Your hosted [turbopuffer](https://turbopuffer.com) project: nothing runs locally; see [Vector search](#vector-search) | `api_key`, `region`, `endpoint`, `namespace_prefix`, `projection` |
 
 `gantry services` prints the same list with defaults.
 
@@ -388,6 +391,69 @@ sync runs, the button shows a spinner and reopens the progress.
   `localhost`.
 - A source with a newer major version than the local database is refused, with a hint to raise the local
   `version` option.
+
+## Vector search
+
+Two ways to give an app a vector database, so you can develop against the same kind you run in production.
+
+**pgvector, locally.** Add Postgres with `pgvector=true`:
+
+```bash
+gantry add my-app --service postgres --set pgvector=true
+```
+
+It runs the [pgvector](https://github.com/pgvector/pgvector) image (same major `version`) and enables the extension
+with `CREATE EXTENSION IF NOT EXISTS vector` on every `start`, so it also works on a database that already has data.
+The pgvector image is Debian-based where the default one is Alpine; switch it on a new app, because moving an existing
+database between them can change text sort order (a `REINDEX` of text indexes fixes that). Everything else about
+Postgres (explorer, migrations, query log, sync from a source database) works as before. Syncing from a source that
+has pgvector should work, since the copy is a `pg_dump`, but it has not been tried.
+
+**turbopuffer, hosted.** turbopuffer has no local version, so Gantry doesn't run anything: it keeps the key and
+region, gives the app its settings, and adds an explorer and a sync.
+
+```bash
+gantry add my-app --service turbopuffer --set api_key=tpuf_... --set region=aws-us-east-1
+```
+
+| Option | Meaning |
+|---|---|
+| `api_key` | Your turbopuffer API key; use a development project's. Saved with the app, never exported or shared, and never generated: an imported app starts with it empty. |
+| `region` | The turbopuffer region, such as `aws-us-east-1` or `gcp-us-east4` (`gcp-us-central1` is compute-constrained, so turbopuffer asks new workloads to choose another). |
+| `endpoint` | The API's base URL. Follows `region`; set it only for a dedicated or BYOC cluster. It must be `https`. |
+| `namespace_prefix` | Default `<app>-`. Put it in front of every namespace the app creates so apps sharing one project stay apart. The explorer and sync only ever read, write or delete namespaces with this prefix. |
+| `projection` | `pca` or `umap`: how the explorer flattens vectors to 2D (below). |
+
+The app gets `TURBOPUFFER_API_KEY`, `TURBOPUFFER_REGION`, `TURBOPUFFER_BASE_URL` and `TURBOPUFFER_NAMESPACE_PREFIX`.
+The service always shows as running, because there is nothing to start.
+
+**Vector explorer.** The dashboard's turbopuffer page lists the app's namespaces (rows and size are turbopuffer's
+approximations) and opens each with four tabs:
+
+- **Rows**: documents in id order, fifty at a time. Long vectors are left out of the grid.
+- **Search**: nearest neighbours of a vector you paste (the query needs the namespace's number of dimensions;
+  Gantry doesn't embed text for you), or BM25 matches for text on an attribute indexed for full-text search.
+  turbopuffer [filters](https://turbopuffer.com/docs/query) such as `["category", "Eq", "shoes"]` narrow either.
+- **Plot**: the first 500 documents by id (up to 2000) as points on a 2D map, close vectors close together, coloured
+  by an attribute you choose. Hover for a document, click to keep it.
+- **Schema** and a **Delete** button for the namespace.
+
+The `projection` option decides how the plot is flattened, and it is yours to pick when you add the service (and
+to change later): `pca` is fast and always gives the same picture; `umap` shows clusters more clearly but is slower
+and varies a little between runs. It runs in the browser, and UMAP loads only when used.
+
+**Sync from another project.** On the turbopuffer page, **Sync from another project** fills the app's namespaces
+from another turbopuffer project, usually stage: give its region, an API key and a namespace prefix. Every source
+namespace starting with that prefix is copied, with the prefix swapped for the app's own, so `stage-docs` becomes
+`my-app-docs`. turbopuffer copies on its own side with its `copy_from_namespace`, so the data never passes through
+your machine, and the schema and distance metric come along.
+
+- A namespace of the app that already has data stops the sync before anything is copied, unless **Replace** is on,
+  which deletes it first. Nothing outside the app's prefix is touched.
+- Use a key that can only read the source. It is kept on this laptop, in `~/.gantry/secrets.json`, so the next sync
+  can leave it empty, and is never exported.
+- At most 50 namespaces per sync, and a prefix or a list is required: copying a whole project is not offered.
+- The explorer and sync are in the dashboard only; there is no `gantry` command for them yet.
 
 ## API gateway
 

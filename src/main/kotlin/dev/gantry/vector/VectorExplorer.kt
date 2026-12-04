@@ -82,33 +82,46 @@ data class SearchRequest(
 
 private val vectorType = Regex("""^\[(\d+)]f(?:32|16)$|^\[(\d+)]i8$""")
 
+/** How gantry reaches one app's turbopuffer service: a client, the app's namespace prefix and its projection option. */
+class VectorTarget(
+    val client: TurbopufferClient,
+    val prefix: String,
+    val projection: String,
+) {
+    companion object {
+        fun resolve(
+            engine: Engine,
+            app: String,
+            client: (endpoint: String, apiKey: String) -> TurbopufferClient,
+        ): VectorTarget {
+            val loaded = engine.loadApp(app)
+            loaded.service(TURBOPUFFER) ?: throw GantryException("app '$app' has no $TURBOPUFFER service")
+            val options = engine.serviceOptions(loaded, TURBOPUFFER)
+            val key = options["api_key"].orEmpty()
+            if (key.isBlank()) {
+                throw GantryException(
+                    "set api_key on the $TURBOPUFFER service first (service settings, or `gantry add $app $TURBOPUFFER --set api_key=...`)",
+                )
+            }
+            return VectorTarget(
+                client(options.getValue("endpoint"), key),
+                options["namespace_prefix"].orEmpty(),
+                options["projection"] ?: "pca",
+            )
+        }
+    }
+}
+
 /** Looks into the app's turbopuffer namespaces, always inside its `namespace_prefix`. */
 class VectorExplorer(
     private val engine: Engine,
     private val client: (endpoint: String, apiKey: String) -> TurbopufferClient = { endpoint, key -> TurbopufferClient(endpoint, key) },
 ) {
-    private class Target(
-        val client: TurbopufferClient,
-        val prefix: String,
-        val projection: String,
-    )
-
-    private fun target(app: String): Target {
-        val loaded = engine.loadApp(app)
-        loaded.service(TURBOPUFFER) ?: throw GantryException("app '$app' has no $TURBOPUFFER service")
-        val options = engine.serviceOptions(loaded, TURBOPUFFER)
-        val key = options["api_key"].orEmpty()
-        if (key.isBlank()) {
-            throw GantryException(
-                "set api_key on the $TURBOPUFFER service first (service settings, or `gantry add $app $TURBOPUFFER --set api_key=...`)",
-            )
-        }
-        return Target(client(options.getValue("endpoint"), key), options["namespace_prefix"].orEmpty(), options["projection"] ?: "pca")
-    }
+    private fun target(app: String): VectorTarget = VectorTarget.resolve(engine, app, client)
 
     /** A namespace outside the prefix belongs to something else in the same project: refuse it by name. */
     private fun owned(
-        target: Target,
+        target: VectorTarget,
         name: String,
     ): String {
         checkNamespace(name)

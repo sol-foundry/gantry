@@ -71,7 +71,7 @@ class TurbopufferClient(
                     add("page_size=$NAMESPACE_PAGE")
                     cursor?.let { add("cursor=${encode(it)}") }
                 }.joinToString("&")
-            val page = call("GET", "/v1/namespaces?$query", null)
+            val page = call("GET", "/v1/namespaces?$query", null)!!
             page["namespaces"]?.let { it as? JsonArray }?.forEach {
                 names +=
                     it.jsonObject
@@ -86,7 +86,64 @@ class TurbopufferClient(
     /** Row count, size and schema of a namespace. */
     fun metadata(namespace: String): JsonObject {
         checkNamespace(namespace)
-        return call("GET", "/v1/namespaces/$namespace/metadata", null)
+        return call("GET", "/v1/namespaces/$namespace/metadata", null)!!
+    }
+
+    /** Like [metadata], but null when the namespace does not exist. */
+    fun metadataOrNull(namespace: String): JsonObject? {
+        checkNamespace(namespace)
+        return call("GET", "/v1/namespaces/$namespace/metadata", null, notFoundIsNull = true)
+    }
+
+    /**
+     * Copies [source] into [destination] on turbopuffer's side, schema and distance metric included. The destination must
+     * be empty. The copy can take a long time, so it runs asynchronously and is polled until it finishes or [timeout] passes.
+     */
+    fun copyFrom(
+        destination: String,
+        source: CopySource,
+        timeout: Duration = Duration.ofMinutes(30),
+        pollMs: Long = 2000,
+    ) {
+        checkNamespace(destination)
+        checkNamespace(source.namespace)
+        val body =
+            obj {
+                put(
+                    "copy_from_namespace",
+                    obj {
+                        put("source_namespace", JsonPrimitive(source.namespace))
+                        put("source_api_key", JsonPrimitive(source.apiKey))
+                        put("source_region", JsonPrimitive(source.region))
+                    },
+                )
+            }
+        val started = send("POST", "/v2/namespaces/$destination", body, mapOf("Prefer" to "respond-async"), false)
+        if (started.statusCode() != 202) return
+        val location =
+            started.headers().firstValue("Location").orElseThrow {
+                GantryException("turbopuffer accepted the copy but gave no place to follow it")
+            }
+        val deadline = System.nanoTime() + timeout.toNanos()
+        while (true) {
+            val poll = parse(send("GET", location, null, emptyMap(), false).body())
+            if (poll["status"]?.jsonPrimitive?.contentOrNull != "running") {
+                if (poll["status"]?.jsonPrimitive?.contentOrNull ==
+                    "error"
+                ) {
+                    throw GantryException("turbopuffer: ${poll["error"]?.jsonPrimitive?.contentOrNull ?: "the copy failed"}")
+                }
+                return
+            }
+            if (System.nanoTime() >
+                deadline
+            ) {
+                throw GantryException(
+                    "the copy into '$destination' is still running after ${timeout.toMinutes()} minutes; it carries on at turbopuffer",
+                )
+            }
+            Thread.sleep(pollMs)
+        }
     }
 
     fun query(
@@ -94,7 +151,7 @@ class TurbopufferClient(
         body: JsonObject,
     ): JsonObject {
         checkNamespace(namespace)
-        return call("POST", "/v2/namespaces/$namespace/query", body)
+        return call("POST", "/v2/namespaces/$namespace/query", body)!!
     }
 
     fun write(
@@ -102,7 +159,7 @@ class TurbopufferClient(
         body: JsonObject,
     ): JsonObject {
         checkNamespace(namespace)
-        return call("POST", "/v2/namespaces/$namespace", body)
+        return call("POST", "/v2/namespaces/$namespace", body)!!
     }
 
     fun deleteNamespace(namespace: String) {
@@ -114,17 +171,45 @@ class TurbopufferClient(
         method: String,
         path: String,
         body: JsonObject?,
-    ): JsonObject {
+        notFoundIsNull: Boolean = false,
+    ): JsonObject? {
+        val response = send(method, path, body, emptyMap(), notFoundIsNull)
+        return if (response.statusCode() == 404 && notFoundIsNull) null else parse(response.body())
+    }
+
+    private fun parse(text: String): JsonObject =
+        text.takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
+
+    /** One request, retried on 429 and 5xx; any other failure is thrown with turbopuffer's own message. [path] may be a full URL (a `Location`). */
+    private fun send(
+        method: String,
+        path: String,
+        body: JsonObject?,
+        headers: Map<String, String>,
+        notFoundIsNull: Boolean,
+    ): HttpResponse<String> {
         var failure = "no answer"
         repeat(MAX_ATTEMPTS) { attempt ->
-            val request =
+            val uri = if (path.startsWith("http")) URI(path) else URI("$base$path")
+            // A Location pointing anywhere but the endpoint would send the key somewhere else.
+            if (uri.scheme != URI(base).scheme ||
+                uri.authority != URI(base).authority
+            ) {
+                throw GantryException("turbopuffer pointed to $uri, which is not $base")
+            }
+            val builder =
                 HttpRequest
-                    .newBuilder(URI("$base$path"))
+                    .newBuilder(uri)
                     .timeout(Duration.ofSeconds(60))
                     .header("Authorization", "Bearer $apiKey")
                     .header("Content-Type", "application/json")
-                    .method(method, body?.let { HttpRequest.BodyPublishers.ofString(it.toString()) } ?: HttpRequest.BodyPublishers.noBody())
-                    .build()
+            headers.forEach { (name, value) -> builder.header(name, value) }
+            val request =
+                builder
+                    .method(
+                        method,
+                        body?.let { HttpRequest.BodyPublishers.ofString(it.toString()) } ?: HttpRequest.BodyPublishers.noBody(),
+                    ).build()
             val response =
                 try {
                     http.send(request, HttpResponse.BodyHandlers.ofString())
@@ -132,9 +217,7 @@ class TurbopufferClient(
                     throw GantryException("cannot reach turbopuffer at $base (${e.message})")
                 }
             val status = response.statusCode()
-            if (status in 200..299) {
-                return response.body().takeIf { it.isNotBlank() }?.let { Json.parseToJsonElement(it).jsonObject } ?: JsonObject(emptyMap())
-            }
+            if (status in 200..299 || (status == 404 && notFoundIsNull)) return response
             failure = describe(status, response.body())
             // Anything but a rate limit or a server hiccup will answer the same way again.
             if (status != 429 && status < 500) throw GantryException(failure)
@@ -165,6 +248,13 @@ class TurbopufferClient(
 
     private fun encode(value: String) = URLEncoder.encode(value, Charsets.UTF_8)
 }
+
+/** Where [TurbopufferClient.copyFrom] reads from: a namespace in another project and region, reached with its own key. */
+class CopySource(
+    val namespace: String,
+    val region: String,
+    val apiKey: String,
+)
 
 /** `["a", "Eq", 1]`-style JSON built in code, so call sites read like the docs. */
 internal fun jsonArray(vararg items: Any?): JsonArray = JsonArray(items.map(::jsonValue))

@@ -34,6 +34,8 @@ import type {
   TableResult,
   VectorRow,
   VectorRowsPage,
+  VectorSyncJob,
+  VectorSyncRequest,
   VectorSearch,
 } from "./types";
 
@@ -91,6 +93,8 @@ export const api = {
     get<{ rows: VectorRow[] }>(`${app(name)}/vector/sample?name=${encodeURIComponent(ns)}&limit=${limit}`),
   vectorSearch: (name: string, ns: string, search: VectorSearch) =>
     post<{ rows: VectorRow[] }>(`${app(name)}/vector/search?name=${encodeURIComponent(ns)}`, search),
+  vectorSync: (name: string, req: VectorSyncRequest) => post<VectorSyncJob>(`${app(name)}/vector/sync`, req),
+  vectorSyncJob: (name: string, id: string) => get<VectorSyncJob>(`${app(name)}/vector/sync/${encodeURIComponent(id)}`),
   vectorDelete: (name: string, ns: string) => post(`${app(name)}/vector/namespace/delete?name=${encodeURIComponent(ns)}`),
 
   queues: (name: string) => get<QueueSummary[]>(`${app(name)}/queue/queues`),

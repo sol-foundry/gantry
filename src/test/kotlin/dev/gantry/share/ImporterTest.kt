@@ -81,6 +81,23 @@ class ImporterTest {
     }
 
     @Test
+    fun `a key the user must supply is exported nowhere and imported empty, never generated`() {
+        engine.create("shop", services = listOf("turbopuffer"))
+        engine.add("shop", "turbopuffer", mapOf("api_key" to "tpuf_secret", "region" to "aws-us-east-1"))
+        val exported = Exporter(engine).export("shop")
+        assertFalse(exported.encode().contains("tpuf_secret"))
+        assertEquals("aws-us-east-1", exported.services.getValue("turbopuffer").options["region"])
+
+        val p = preview(exported, asName = "copy")
+        val opts =
+            p.request.services
+                .getValue("turbopuffer")
+                .options
+        assertEquals("", opts["api_key"])
+        assertEquals("aws-us-east-1", opts["region"])
+    }
+
+    @Test
     fun `importing over an existing app keeps its secrets`() {
         engine.create("shop", services = listOf("postgres"))
         engine.add("shop", "postgres", mapOf("password" to "local-pw"))

@@ -35,14 +35,16 @@ export function ErrorAlert({ message, title, onDismiss, className }: { message?:
   );
 }
 
-/** Container state from `docker compose ps`, e.g. running · healthy, exited, not created. */
+/** Container state from `docker compose ps`, e.g. running · healthy, exited, not created; "external" for a hosted service. */
 export function StatusBadge({ state, health }: { state: string; health?: string }) {
-  const healthy = state === "running" && health !== "unhealthy" && health !== "starting";
+  // A hosted service (turbopuffer) runs nowhere on this machine: there is nothing to be unhealthy.
+  const hosted = state === "external";
+  const healthy = hosted || (state === "running" && health !== "unhealthy" && health !== "starting");
   const tone = healthy ? "bg-emerald-500" : state === "not created" ? "bg-muted-foreground/40" : "bg-amber-500";
   return (
     <Badge variant="outline" className="gap-1.5 font-normal">
       <span className={cn("size-1.5 rounded-full", tone)} />
-      {health && state === "running" ? `${state} · ${health}` : state}
+      {hosted ? "hosted" : health && state === "running" ? `${state} · ${health}` : state}
     </Badge>
   );
 }

@@ -3,6 +3,9 @@ package dev.gantry.server
 import dev.gantry.engine.GantryException
 import dev.gantry.vector.SearchRequest
 import dev.gantry.vector.VectorExplorer
+import dev.gantry.vector.VectorSync
+import dev.gantry.vector.VectorSyncRequest
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -40,7 +43,10 @@ private data class SearchResponse(
 )
 
 /** Explorer routes for the app's vector services (turbopuffer): namespaces, schema, rows, search and a sample to plot. */
-internal fun Route.vectorRoutes(explorer: VectorExplorer) {
+internal fun Route.vectorRoutes(
+    explorer: VectorExplorer,
+    sync: VectorSync,
+) {
     route("/apps/{app}/vector") {
         get("/namespaces") { call.respond(blocking { explorer.namespaces(app()) }) }
         get("/namespace") { call.respond(blocking { explorer.namespace(app(), call.request.queryParameters.getOrFail("name")) }) }
@@ -68,6 +74,14 @@ internal fun Route.vectorRoutes(explorer: VectorExplorer) {
             val name = call.request.queryParameters.getOrFail("name")
             val request = call.receive<SearchRequest>().let { if (it.limit <= 0) it.copy(limit = SEARCH_DEFAULT) else it }
             call.respond(SearchResponse(blocking { explorer.search(app(), name, request) }))
+        }
+        post("/sync") {
+            val request = call.receive<VectorSyncRequest>()
+            call.respond(blocking { sync.start(app(), request) })
+        }
+        get("/sync/{id}") {
+            val job = sync.job(app(), call.parameters.getOrFail("id"))
+            if (job == null) call.respond(HttpStatusCode.NotFound, ErrorBody("no such sync")) else call.respond(job)
         }
         post("/namespace/delete") {
             blocking { explorer.delete(app(), call.request.queryParameters.getOrFail("name")) }

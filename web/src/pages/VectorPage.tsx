@@ -6,6 +6,7 @@ import { ConfirmButton, ErrorAlert, PageHeader } from "@/components/common";
 import { PlotTab } from "@/components/vector/PlotTab";
 import { RowsTab } from "@/components/vector/RowsTab";
 import { SearchTab } from "@/components/vector/SearchTab";
+import { SyncDialog } from "@/components/vector/SyncDialog";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -47,6 +48,7 @@ export function VectorPage({ app }: { app: string }) {
             ? `turbopuffer namespaces starting with “${namespaces.data.prefix}”, the app's own.`
             : "turbopuffer namespaces of this app."
         }
+        actions={namespaces.data ? <SyncDialog app={app} prefix={namespaces.data.prefix} onFinished={namespaces.reload} /> : undefined}
       />
       <div className="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <Card size="sm">

@@ -110,7 +110,8 @@ class Importer(
                             keptSecrets += "$service.$key"
                             kept.getValue(key)
                         } else {
-                            exported.options[key] ?: generateSecret()
+                            // A key the user must supply (a hosted service's API key) stays empty rather than becoming junk.
+                            exported.options[key] ?: if (def.optionMeta.getValue(key).generate) generateSecret() else ""
                         }
                     }
                 val migrations =

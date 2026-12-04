@@ -590,3 +590,21 @@ export interface VectorSearch {
   limit?: number;
   filters?: unknown;
 }
+
+export interface VectorSyncRequest {
+  sourceRegion: string;
+  sourceApiKey?: string;
+  sourcePrefix: string;
+  namespaces: string[];
+  replace: boolean;
+}
+
+export interface VectorSyncJob {
+  id: string;
+  app: string;
+  state: "running" | "done" | "failed";
+  log: string[];
+  message?: string | null;
+  startedAt: string;
+  copied: number;
+}
