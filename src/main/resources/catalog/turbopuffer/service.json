@@ -1,0 +1,32 @@
+{
+  "id": "turbopuffer",
+  "description": "turbopuffer, the hosted vector and full-text search database. Nothing runs locally: gantry keeps the API key and region, gives the app their env and a namespace prefix of its own (so apps sharing one turbopuffer project never touch each other's data), and adds an explorer and a sync from another turbopuffer project or a pgvector table.",
+  "external": true,
+  "options": {
+    "api_key": "",
+    "region": "gcp-us-central1",
+    "namespace_prefix": "{{app_id}}-"
+  },
+  "option_meta": {
+    "api_key": {
+      "secret": true,
+      "generate": false,
+      "help": "A turbopuffer API key. Use a development project's key, not production's. Never exported or shared."
+    },
+    "region": {
+      "help": "The turbopuffer region the API calls go to, such as gcp-us-central1 or aws-us-east-1."
+    },
+    "namespace_prefix": {
+      "help": "Put in front of every namespace the app creates, so apps in one turbopuffer project stay apart. Gantry's explorer and sync only touch namespaces with this prefix."
+    }
+  },
+  "env": {
+    "TURBOPUFFER_API_KEY": "{{opt.api_key}}",
+    "TURBOPUFFER_REGION": "{{opt.region}}",
+    "TURBOPUFFER_BASE_URL": "https://{{opt.region}}.turbopuffer.com",
+    "TURBOPUFFER_NAMESPACE_PREFIX": "{{opt.namespace_prefix}}"
+  },
+  "ui": {
+    "builtin": "vector"
+  }
+}

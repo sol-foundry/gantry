@@ -126,6 +126,8 @@ class Docker(
         // Re-render first so catalog changes from a newer gantry reach apps created by an older one.
         val current = engine.refresh(app)
         if (current.services.isEmpty()) throw GantryException("no services; add some first")
+        // Hosted services have no containers; with nothing else in the app there is nothing for compose to start.
+        if (current.services.all { engine.catalog.resolve(it.id).external }) return
         val authorizerEnvs = engine.authorizerEnvFiles(app)
         ensureProxyImage(current)
         stopDisplacedDatabases(current)
@@ -134,9 +136,14 @@ class Docker(
         // `up` recreated every authorizer whose env file changed, so pending ones get their routes back.
         if (engine.authorizersStartedWith(app, authorizerEnvs)) engine.refresh(app)
         // One-shot helpers sit behind a compose profile: `up --wait` treats any exited container as a failure.
-        current.services.flatMap { engine.catalog.resolve(it.id).postUp }.forEach {
-            runCatching { compose(app, "--profile", INIT_PROFILE, "up", "--force-recreate", it, stream = stream) }
-        }
+        val rendered = Files.readString(engine.appDir(app).resolve("compose.yml"))
+        current.services
+            .flatMap {
+                engine.catalog.resolve(it.id).postUp
+            }.filter { Regex("(?m)^  ${Regex.escape(it)}:").containsMatchIn(rendered) }
+            .forEach {
+                runCatching { compose(app, "--profile", INIT_PROFILE, "up", "--force-recreate", it, stream = stream) }
+            }
     }
 
     /** Starts one service and waits for it to be healthy, without post-up hooks or migrations. */
@@ -377,6 +384,17 @@ class Docker(
             services =
                 app.services.map { state ->
                     val def = engine.catalog.resolve(state.id)
+                    if (def.external) {
+                        return@map ServiceStatus(
+                            id = state.id,
+                            description = def.description,
+                            options = engine.serviceOptions(app, state.id),
+                            ports = state.ports,
+                            state = "external",
+                            health = "healthy",
+                            ui = uiLink(app, state),
+                        )
+                    }
                     ServiceStatus(
                         id = state.id,
                         description = def.description,

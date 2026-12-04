@@ -71,6 +71,37 @@ class EngineTest {
     }
 
     @Test
+    fun `postgres runs the pgvector image and enables the extension only when asked`() {
+        engine.create("shop", services = listOf("postgres"))
+        val compose = engine.appDir("shop").resolve("compose.yml")
+        assertTrue("image: \"postgres:16-alpine\"" in compose.readText())
+        assertFalse("pgvector/pgvector" in compose.readText())
+        assertFalse("pgvector-init" in compose.readText())
+
+        engine.add("shop", "postgres", mapOf("pgvector" to "true"))
+        val on = compose.readText()
+        assertTrue("image: \"pgvector/pgvector:pg16\"" in on)
+        assertFalse("postgres:16-alpine" in on)
+        assertTrue("CREATE EXTENSION IF NOT EXISTS vector" in on)
+        assertTrue("pgvector-init:" in on)
+        assertTrue("pgvector-init" in engine.catalog.resolve("postgres").postUp)
+    }
+
+    @Test
+    fun `turbopuffer is hosted, so it adds no containers and its key is never generated`() {
+        engine.create("shop", services = listOf("turbopuffer"))
+
+        assertEquals("", engine.loadApp("shop").service("turbopuffer")!!.options["api_key"] ?: "")
+        assertTrue("services: {}" in engine.appDir("shop").resolve("compose.yml").readText())
+        val env = env("shop")
+        assertEquals("shop-", env["TURBOPUFFER_NAMESPACE_PREFIX"])
+        assertEquals("https://gcp-us-central1.turbopuffer.com", env["TURBOPUFFER_BASE_URL"])
+
+        engine.add("shop", "turbopuffer", mapOf("api_key" to "tpuf_test"))
+        assertEquals("tpuf_test", env("shop")["TURBOPUFFER_API_KEY"])
+    }
+
+    @Test
     fun `the gateway and the query log need an installed gantry to stage their runtime`() {
         // Tests run from build/classes, where there is no lib directory of jars to mount into gantry-auth or a proxy.
         val uninstalled = Engine(home = Files.createTempDirectory("gantry-uninstalled"), dockerCommand = NO_DOCKER)

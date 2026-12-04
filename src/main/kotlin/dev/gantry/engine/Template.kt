@@ -30,6 +30,8 @@ object Template {
             "authorizer_services" to ::authorizerServicesBlock,
             "query_log_proxy" to ::queryLogProxy,
             "db_service_name" to ::dbServiceName,
+            "postgres_image" to ::postgresImage,
+            "pgvector_init" to ::pgvectorInit,
         )
 
     /**

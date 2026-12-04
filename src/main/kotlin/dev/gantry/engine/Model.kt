@@ -27,6 +27,8 @@ data class OptionMeta(
     val type: String = "text",
     val help: String = "",
     val secret: Boolean = false,
+    /** For a [secret] option: false when the user must supply the value (an API key), so none is generated. */
+    val generate: Boolean = true,
 )
 
 /** A service as declared in `catalog/<id>/service.json`. Map-valued fields keep declaration order. */
@@ -44,6 +46,8 @@ data class ServiceDef(
     @SerialName("post_up") val postUp: List<String> = emptyList(),
     val env: Map<String, String> = emptyMap(),
     val ui: UiDef? = null,
+    /** A hosted service gantry only configures (turbopuffer): no containers, no `services.yml`, always "up". */
+    val external: Boolean = false,
 )
 
 @Serializable

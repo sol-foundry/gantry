@@ -350,7 +350,7 @@ class Engine(
                 emptyMap()
             } else {
                 def.optionMeta
-                    .filterValues { it.secret }
+                    .filterValues { it.secret && it.generate }
                     .keys
                     .filter { it in def.options && it !in normalized }
                     .associateWith { generateSecret() }
@@ -455,6 +455,7 @@ class Engine(
             val serviceDir = Path.of(context.getValue("svc_dir"))
             Resources.copyTree(Resources.directory("catalog").resolve(def.id), serviceDir)
             def.dirs.forEach { Files.createDirectories(dir.resolve(it)) }
+            if (def.external) continue
             if (def.id in DATABASE_SERVICES && queryLogOn(context)) Certificates.ensure(dir, app.name)
             val services = Template.expandComputed(Files.readString(serviceDir.resolve("services.yml")), context)
             // Staging copies files, so only services that run gantry's own jars (gantry-auth, query-log proxies) ask for it.
