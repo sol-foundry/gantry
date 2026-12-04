@@ -20,6 +20,7 @@ import { DatabasePage } from "@/pages/DatabasePage";
 import { NewAppPage } from "@/pages/NewAppPage";
 import { GatewayPage } from "@/pages/GatewayPage";
 import { QueuePage } from "@/pages/QueuePage";
+import { VectorPage } from "@/pages/VectorPage";
 import { ServicePage } from "@/pages/ServicePage";
 import { ServicesPage } from "@/pages/ServicesPage";
 
@@ -47,7 +48,7 @@ function trail(route: Route): Crumb[] {
       return [
         ["Apps", null],
         [route.app, href.app(route.app)],
-        [TOOL_LABELS[route.tool], href.tool(route.app, route.tool), route.tool === "queue" ? "elasticmq" : route.tool],
+        [TOOL_LABELS[route.tool], href.tool(route.app, route.tool), route.tool === "queue" ? "elasticmq" : route.tool === "vector" ? "turbopuffer" : route.tool],
       ];
     case "services":
       return [["Services", href.services()]];
@@ -78,6 +79,7 @@ function Page({ route }: { route: Route }) {
       return <AppPage key={route.app} app={route.app} />;
     case "tool":
       if (route.tool === "queue") return <QueuePage key={route.app} app={route.app} />;
+      if (route.tool === "vector") return <VectorPage key={route.app} app={route.app} />;
       if (route.tool === "gateway") return <GatewayPage key={route.app} app={route.app} />;
       return <DatabasePage key={`${route.app}/${route.tool}`} app={route.app} service={route.tool} table={route.table} />;
     case "services":

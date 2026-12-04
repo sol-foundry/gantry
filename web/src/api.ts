@@ -17,6 +17,8 @@ import type {
   MigrationAction,
   MigrationOutcome,
   MigrationStatus,
+  NamespaceInfo,
+  NamespaceList,
   PushedAuthorizer,
   QueueMessage,
   QueueSummary,
@@ -30,6 +32,9 @@ import type {
   SyncJob,
   TableDetail,
   TableResult,
+  VectorRow,
+  VectorRowsPage,
+  VectorSearch,
 } from "./types";
 
 /** A failed request that keeps the HTTP status and the parsed body, for callers that react to specific fields. */
@@ -74,6 +79,19 @@ export const api = {
   env: (name: string) => get<EnvResponse>(`${app(name)}/env`),
   setEnvNames: (name: string, names: Record<string, string>) => request<EnvResponse>("PUT", `${app(name)}/env-names`, { names }),
   logs: (name: string, service: string) => get<{ logs: string }>(`${app(name)}/logs/${service}?tail=300`),
+
+  vectorNamespaces: (name: string) => get<NamespaceList>(`${app(name)}/vector/namespaces`),
+  vectorNamespace: (name: string, ns: string) => get<NamespaceInfo>(`${app(name)}/vector/namespace?name=${encodeURIComponent(ns)}`),
+  vectorRows: (name: string, ns: string, limit: number, after?: unknown) =>
+    get<VectorRowsPage>(
+      `${app(name)}/vector/rows?name=${encodeURIComponent(ns)}&limit=${limit}` +
+        (after === undefined || after === null ? "" : `&after=${encodeURIComponent(JSON.stringify(after))}`),
+    ),
+  vectorSample: (name: string, ns: string, limit: number) =>
+    get<{ rows: VectorRow[] }>(`${app(name)}/vector/sample?name=${encodeURIComponent(ns)}&limit=${limit}`),
+  vectorSearch: (name: string, ns: string, search: VectorSearch) =>
+    post<{ rows: VectorRow[] }>(`${app(name)}/vector/search?name=${encodeURIComponent(ns)}`, search),
+  vectorDelete: (name: string, ns: string) => post(`${app(name)}/vector/namespace/delete?name=${encodeURIComponent(ns)}`),
 
   queues: (name: string) => get<QueueSummary[]>(`${app(name)}/queue/queues`),
   peek: (name: string, queue: string) => get<QueueMessage[]>(`${app(name)}/queue/${encodeURIComponent(queue)}/messages`),

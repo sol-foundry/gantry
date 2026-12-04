@@ -543,3 +543,50 @@ export interface DbQuery {
   /** Detail only: false when the replay is missing or has cut values. */
   replayComplete?: boolean;
 }
+
+export interface VectorAttribute {
+  name: string;
+  type: string;
+  dims?: number | null;
+}
+
+export interface NamespaceSummary {
+  name: string;
+  rows?: number | null;
+  bytes?: number | null;
+}
+
+export interface NamespaceList {
+  prefix: string;
+  namespaces: NamespaceSummary[];
+  truncated: boolean;
+}
+
+export interface NamespaceInfo {
+  name: string;
+  rows?: number | null;
+  bytes?: number | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  attributes: VectorAttribute[];
+  vector?: string | null;
+  dims?: number | null;
+  textAttributes: string[];
+  projection: "pca" | "umap";
+}
+
+/** A turbopuffer document: `id`, its attributes, and `$dist` for search results. */
+export type VectorRow = Record<string, unknown>;
+
+export interface VectorRowsPage {
+  rows: VectorRow[];
+  next?: unknown;
+}
+
+export interface VectorSearch {
+  vector?: number[];
+  text?: string;
+  attribute?: string;
+  limit?: number;
+  filters?: unknown;
+}
