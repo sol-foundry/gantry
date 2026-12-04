@@ -380,6 +380,9 @@ class Engine(
             throw GantryException("'${def.id}' has no option '$it' (valid: ${def.options.keys.joinToString().ifEmpty { "none" }})")
         }
         return options.mapValues { (key, value) ->
+            def.optionMeta[key]?.choices?.takeIf { it.isNotEmpty() && value !in it }?.let {
+                throw GantryException("option '$key' of '${def.id}' must be one of ${it.joinToString(", ")}, got '$value'")
+            }
             when (def.optionMeta[key]?.type) {
                 "boolean" -> {
                     if (value != "true" && value != "false") {

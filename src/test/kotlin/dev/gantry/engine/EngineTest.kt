@@ -102,6 +102,18 @@ class EngineTest {
     }
 
     @Test
+    fun `projection accepts only the choices the service lists`() {
+        engine.create("shop", services = listOf("turbopuffer"))
+        assertEquals("pca", engine.serviceOptions(engine.loadApp("shop"), "turbopuffer")["projection"])
+
+        engine.add("shop", "turbopuffer", mapOf("projection" to "umap"))
+        assertEquals("umap", engine.serviceOptions(engine.loadApp("shop"), "turbopuffer")["projection"])
+
+        val e = assertFailsWith<GantryException> { engine.add("shop", "turbopuffer", mapOf("projection" to "tsne")) }
+        assertTrue("pca, umap" in e.message!!, e.message)
+    }
+
+    @Test
     fun `the gateway and the query log need an installed gantry to stage their runtime`() {
         // Tests run from build/classes, where there is no lib directory of jars to mount into gantry-auth or a proxy.
         val uninstalled = Engine(home = Files.createTempDirectory("gantry-uninstalled"), dockerCommand = NO_DOCKER)

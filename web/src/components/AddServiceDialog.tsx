@@ -134,7 +134,7 @@ export function AddServiceDialog({ app, catalog, existing, onAdded }: Props) {
                       key={key}
                       name={key}
                       meta={service.optionMeta[key]}
-                      defaultValue={service.optionMeta[key]?.secret ? "generated" : (service.options[key] ?? "")}
+                      defaultValue={service.optionMeta[key]?.secret && service.optionMeta[key]?.generate !== false ? "generated" : (service.options[key] ?? "")}
                       value={options[key]}
                       onChange={(value) => setOptions({ ...options, [key]: value })}
                     />

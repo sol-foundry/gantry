@@ -2,6 +2,10 @@ export interface OptionMeta {
   type: "text" | "boolean" | "path";
   help: string;
   secret?: boolean;
+  /** False for a secret the user must supply (an API key); none is generated for it. */
+  generate?: boolean;
+  /** When set, the option takes only these values and is shown as a dropdown. */
+  choices?: string[];
 }
 
 export interface CatalogService {

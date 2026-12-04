@@ -29,6 +29,8 @@ data class OptionMeta(
     val secret: Boolean = false,
     /** For a [secret] option: false when the user must supply the value (an API key), so none is generated. */
     val generate: Boolean = true,
+    /** When not empty, the only values the option accepts; the dashboard shows a dropdown. */
+    val choices: List<String> = emptyList(),
 )
 
 /** A service as declared in `catalog/<id>/service.json`. Map-valued fields keep declaration order. */
