@@ -573,6 +573,11 @@ export interface NamespaceInfo {
   dims?: number | null;
   textAttributes: string[];
   projection: "pca" | "umap";
+  deletable: boolean;
+  /** `BM25` for turbopuffer, `full-text` for Postgres. */
+  textSearch: string;
+  /** `json` for turbopuffer's filters, `sql` for a Postgres condition. */
+  filterSyntax: "json" | "sql";
 }
 
 /** A turbopuffer document: `id`, its attributes, and `$dist` for search results. */
@@ -593,6 +598,8 @@ export interface VectorSearch {
 
 export interface VectorSyncRequest {
   sourceRegion: string;
+  /** For a dedicated or BYOC source; the public endpoint of the region otherwise. */
+  sourceEndpoint?: string;
   sourceApiKey?: string;
   sourcePrefix: string;
   namespaces: string[];

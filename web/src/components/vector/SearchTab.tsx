@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { NamespaceInfo, VectorRow, VectorSearch } from "@/types";
 
 /** Nearest neighbours of a pasted vector, or BM25 matches for some text; optional turbopuffer filters narrow either. */
-export function SearchTab({ app, info }: { app: string; info: NamespaceInfo }) {
+export function SearchTab({ app, service, info }: { app: string; service: string; info: NamespaceInfo }) {
   const canVector = !!info.vector;
   const canText = info.textAttributes.length > 0;
   const [mode, setMode] = useState<"vector" | "text">(canVector ? "vector" : "text");
@@ -27,7 +27,7 @@ export function SearchTab({ app, info }: { app: string; info: NamespaceInfo }) {
     setError(undefined);
     const search: VectorSearch = { limit: Number(limit) || 10 };
     try {
-      if (filters.trim()) search.filters = JSON.parse(filters);
+      if (filters.trim()) search.filters = info.filterSyntax === "sql" ? filters.trim() : JSON.parse(filters);
       if (mode === "vector") {
         const parsed: unknown = JSON.parse(vector);
         if (!Array.isArray(parsed) || !parsed.every((n) => typeof n === "number")) throw new Error("the vector must be a JSON array of numbers");
@@ -41,7 +41,7 @@ export function SearchTab({ app, info }: { app: string; info: NamespaceInfo }) {
     }
     setBusy(true);
     try {
-      setRows((await api.vectorSearch(app, info.name, search)).rows);
+      setRows((await api.vectorSearch(app, service, info.name, search)).rows);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -59,7 +59,7 @@ export function SearchTab({ app, info }: { app: string; info: NamespaceInfo }) {
           Vector (ANN)
         </Button>
         <Button size="sm" variant={mode === "text" ? "default" : "outline"} disabled={!canText} onClick={() => setMode("text")}>
-          Text (BM25)
+          Text ({info.textSearch})
         </Button>
       </div>
       {mode === "vector" ? (
@@ -81,9 +81,9 @@ export function SearchTab({ app, info }: { app: string; info: NamespaceInfo }) {
       <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
         <Field>
           <FieldLabel htmlFor="vector-filters" className="text-xs">
-            Filters (optional, turbopuffer syntax)
+            {info.filterSyntax === "sql" ? "Filter (optional, a SQL condition)" : "Filters (optional, turbopuffer syntax)"}
           </FieldLabel>
-          <Input id="vector-filters" className="font-mono text-xs" value={filters} placeholder='["category", "Eq", "shoes"]' spellCheck={false} onChange={(e) => setFilters(e.target.value)} />
+          <Input id="vector-filters" className="font-mono text-xs" value={filters} placeholder={info.filterSyntax === "sql" ? "category = 'shoes'" : '["category", "Eq", "shoes"]'} spellCheck={false} onChange={(e) => setFilters(e.target.value)} />
         </Field>
         <Field>
           <FieldLabel htmlFor="vector-limit" className="text-xs">

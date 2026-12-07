@@ -23,8 +23,8 @@ interface Plotted {
   point: Point2D;
 }
 
-/** A 2D map of the namespace's first documents by id: close vectors land close together. How it is flattened is the service's projection option. */
-export function PlotTab({ app, info }: { app: string; info: NamespaceInfo }) {
+/** A 2D map of the first documents by id: close vectors land close together. How it is flattened is the service's projection option. */
+export function PlotTab({ app, service, info }: { app: string; service: string; info: NamespaceInfo }) {
   const [count, setCount] = useState("500");
   const [plotted, setPlotted] = useState<Plotted[]>();
   const [progress, setProgress] = useState<number>();
@@ -38,7 +38,7 @@ export function PlotTab({ app, info }: { app: string; info: NamespaceInfo }) {
     setProgress(0);
     setPicked(undefined);
     try {
-      const { rows } = await api.vectorSample(app, info.name, Math.min(2000, Math.max(3, Number(count) || 500)));
+      const { rows } = await api.vectorSample(app, service, info.name, Math.min(2000, Math.max(3, Number(count) || 500)));
       const usable = rows.filter((row) => Array.isArray(row[info.vector!]));
       if (usable.length < 3) throw new Error("need at least 3 documents with a vector to plot");
       const points = await project(
@@ -106,7 +106,7 @@ export function PlotTab({ app, info }: { app: string; info: NamespaceInfo }) {
           {progress !== undefined ? <Spinner /> : <ScatterChartIcon />}
           {progress !== undefined && info.projection === "umap" ? `Projecting ${Math.round(progress * 100)}%` : "Plot"}
         </Button>
-        <Badge variant="secondary" title="Set with the projection option of the turbopuffer service">
+        <Badge variant="secondary" title="Set with the projection option of the service">
           {info.projection.toUpperCase()}
         </Badge>
       </div>

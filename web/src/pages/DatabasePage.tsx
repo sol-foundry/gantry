@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { DatabaseIcon, DownloadCloudIcon, FileCodeIcon, ListIcon, TerminalSquareIcon } from "lucide-react";
+import { DatabaseIcon, DownloadCloudIcon, FileCodeIcon, ListIcon, ScatterChartIcon, TerminalSquareIcon } from "lucide-react";
 import { api } from "@/api";
 import { ErrorAlert, IconStrip, STRIP_BUTTON } from "@/components/common";
 import { DatabaseOverview } from "@/components/db/DatabaseOverview";
@@ -40,6 +40,9 @@ export function DatabasePage({ app, service, table }: { app: string; service: Sq
   const [refreshKey, setRefreshKey] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const source = useLoad(() => api.db(app, service).source(), [app, service]);
+  // With pgvector on, the vector explorer opens the tables that hold embeddings.
+  const appStatus = useLoad(() => api.status(app), [app]);
+  const pgvector = service === "postgres" && appStatus.data?.services.find((s) => s.id === "postgres")?.options.pgvector === "true";
   // Polled like the app page, so turning the query log on or off elsewhere shows or hides the tab.
   const status = useLoad(() => api.status(app), [app], STATUS_POLL_MS);
   const queryLog = status.data?.services.find((s) => s.id === service)?.options.query_log === "true";
@@ -138,6 +141,7 @@ export function DatabasePage({ app, service, table }: { app: string; service: Sq
               </TabsList>
               <Separator orientation="vertical" className="mx-0.5 data-vertical:h-4 data-vertical:self-center" />
               <SyncButton info={source.data} running={syncRunning} onClick={() => setSyncing(true)} />
+              {pgvector && <VectorLink app={app} />}
             </IconStrip>
           </HeaderSlot>
           <TabsContent value="browse" className="flex min-h-0">
@@ -251,6 +255,19 @@ function TabIcon({ value, label, icon }: { value: string; label: string; icon: R
  * Opens the sync dialog. Always enabled: a sync starts the local database itself, so it works while the info load
  * fails, and while one runs it reopens the progress. A dot marks a source that is ready to sync.
  */
+function VectorLink({ app }: { app: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<Button variant="ghost" size="icon-sm" className={STRIP_BUTTON} aria-label="Vector explorer" render={<a href={href.table(app, "vector", ["postgres"])} />} />}
+      >
+        <ScatterChartIcon />
+      </TooltipTrigger>
+      <TooltipContent>Vector explorer</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function SyncButton({ info, running, onClick }: { info: SourceInfo | undefined; running: boolean; onClick: () => void }) {
   const ready = readySource(info);
   const label = running ? "Syncing…" : "Sync from source";

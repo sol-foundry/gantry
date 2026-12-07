@@ -9,7 +9,7 @@ import type { VectorRow } from "@/types";
 const PAGE = 50;
 
 /** Documents in id order, fifty at a time; vectors are left out of the grid (see the Plot and Search tabs). */
-export function RowsTab({ app, namespace }: { app: string; namespace: string }) {
+export function RowsTab({ app, service, namespace }: { app: string; service: string; namespace: string }) {
   const [rows, setRows] = useState<VectorRow[]>([]);
   const [next, setNext] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -18,7 +18,7 @@ export function RowsTab({ app, namespace }: { app: string; namespace: string }) 
   const load = (after?: unknown) => {
     setLoading(true);
     api
-      .vectorRows(app, namespace, PAGE, after)
+      .vectorRows(app, service, namespace, PAGE, after)
       .then((page) => {
         setRows((current) => (after === undefined ? page.rows : [...current, ...page.rows]));
         setNext(page.next ?? null);
@@ -28,7 +28,7 @@ export function RowsTab({ app, namespace }: { app: string; namespace: string }) 
       .finally(() => setLoading(false));
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => load(), [app, namespace]);
+  useEffect(() => load(), [app, service, namespace]);
 
   return (
     <div className="flex flex-col gap-3">

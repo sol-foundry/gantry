@@ -18,6 +18,8 @@ private val regionRule = Regex("^[a-z0-9-]{1,40}$")
 data class VectorSyncRequest(
     /** The source project's region, such as `aws-us-east-1`. */
     val sourceRegion: String,
+    /** The source's base URL, for a dedicated or BYOC cluster; defaults to the public one of [sourceRegion]. Must be https. */
+    val sourceEndpoint: String? = null,
     /** The source project's API key; left out to use the one saved by an earlier sync. */
     val sourceApiKey: String? = null,
     /** Copy the source namespaces that start with this; it is cut off the front of each name, so `prod-docs` becomes `docs`. */
@@ -48,10 +50,7 @@ class VectorSync(
     private val engine: Engine,
     private val client: (endpoint: String, apiKey: String) -> TurbopufferClient = { endpoint, key -> TurbopufferClient(endpoint, key) },
     private val pollMs: Long = 2000,
-    private val source: (
-        region: String,
-        apiKey: String,
-    ) -> TurbopufferClient = { region, key -> TurbopufferClient("https://$region.turbopuffer.com", key) },
+    private val source: (endpoint: String, apiKey: String) -> TurbopufferClient = { endpoint, key -> TurbopufferClient(endpoint, key) },
 ) {
     private val jobs = ConcurrentHashMap<String, VectorSyncJob>()
     private val running = ConcurrentHashMap.newKeySet<String>()
@@ -78,6 +77,7 @@ class VectorSync(
         if (request.namespaces.isEmpty() && request.sourcePrefix.isBlank()) {
             throw GantryException("say which namespaces to copy: a prefix or a list (copying a whole project is not offered)")
         }
+        request.sourceEndpoint?.let(::checkEndpoint)
         request.namespaces.forEach(::checkNamespace)
         if (!running.add(app)) throw GantryException("a sync of '$app' is already running")
         val job = VectorSyncJob(UUID.randomUUID().toString(), app, "running", emptyList(), null, Instant.now().toString())
@@ -103,7 +103,7 @@ class VectorSync(
         request: VectorSyncRequest,
         key: String,
     ) {
-        val from = source(request.sourceRegion, key)
+        val from = source(request.sourceEndpoint ?: "https://${request.sourceRegion}.turbopuffer.com", key)
         val names = request.namespaces.ifEmpty { from.namespaces(request.sourcePrefix).sorted() }
         if (names.isEmpty()) throw GantryException("no namespace in ${request.sourceRegion} starts with '${request.sourcePrefix}'")
         if (names.size >

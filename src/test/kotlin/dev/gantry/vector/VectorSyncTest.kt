@@ -107,7 +107,10 @@ class VectorSyncTest {
             engine,
             client = { endpoint, key -> TurbopufferClient(endpoint, key, pauseMs = 1) },
             pollMs = 5,
-            source = { _, key -> TurbopufferClient(remote.endpoint, key, pauseMs = 1) },
+            source = { endpoint, key ->
+                assertEquals("https://aws-us-east-1.turbopuffer.com", endpoint)
+                TurbopufferClient(remote.endpoint, key, pauseMs = 1)
+            },
         )
     }
 
