@@ -1,7 +1,7 @@
 package dev.gantry.server
 
 import dev.gantry.engine.GantryException
-import dev.gantry.vector.POSTGRES
+import dev.gantry.vector.PGVECTOR
 import dev.gantry.vector.SearchRequest
 import dev.gantry.vector.TURBOPUFFER
 import dev.gantry.vector.VectorBackend
@@ -94,10 +94,10 @@ internal fun Route.vectorRoutes(
     }
 }
 
-/** The store the request is about: `?service=turbopuffer` (the default) or `?service=postgres` for pgvector. */
+/** The store the request is about: `?service=turbopuffer` (the default) or `?service=pgvector` for pgvector. */
 private fun RoutingContext.explorer(backends: Map<String, VectorBackend>): VectorBackend {
     val chosen = call.request.queryParameters["service"] ?: TURBOPUFFER
-    return backends[chosen] ?: throw GantryException("'$chosen' has no vector explorer (choose $TURBOPUFFER or $POSTGRES)")
+    return backends[chosen] ?: throw GantryException("'$chosen' has no vector explorer (choose $TURBOPUFFER or $PGVECTOR)")
 }
 
 /** A query-string value that is JSON (an id, a filter); a bare word is taken as a string id. */

@@ -26,7 +26,7 @@ import dev.gantry.gateway.parseGatewayConfig
 import dev.gantry.gateway.saveGatewayConfig
 import dev.gantry.gateway.socketStatus
 import dev.gantry.share.Importer
-import dev.gantry.vector.POSTGRES
+import dev.gantry.vector.PGVECTOR
 import dev.gantry.vector.PgvectorExplorer
 import dev.gantry.vector.TURBOPUFFER
 import dev.gantry.vector.VectorExplorer
@@ -106,7 +106,7 @@ fun Application.dashboardModule(
             val migrations = Migrations(engine)
             apiRoutes(engine, migrations, QueueExplorer(engine), authorizers)
             databaseRoutes(DatabaseExplorer(engine, migrations), migrations)
-            vectorRoutes(mapOf(TURBOPUFFER to VectorExplorer(engine), POSTGRES to PgvectorExplorer(engine)), VectorSync(engine))
+            vectorRoutes(mapOf(TURBOPUFFER to VectorExplorer(engine), PGVECTOR to PgvectorExplorer(engine)), VectorSync(engine))
             shareRoutes(engine, sync, importer)
         }
         // Unknown API paths are a client bug, not a page: answer 404 rather than the SPA's index.html.

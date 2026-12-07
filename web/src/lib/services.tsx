@@ -13,7 +13,8 @@ const SERVICES: Record<string, { label: string; tool?: Tool; uiName?: string }> 
   gateway: { label: "API Gateway", tool: "gateway" },
   kafka: { label: "Kafka", uiName: "Kafka UI" },
   dynamodb: { label: "DynamoDB", uiName: "DynamoDB Admin" },
-  turbopuffer: { label: "turbopuffer", tool: "vector" },
+  turbopuffer: { label: "turbopuffer", tool: "turbopuffer" },
+  pgvector: { label: "pgvector", tool: "pgvector" },
 };
 
 export function serviceLabel(id: string): string {
@@ -46,4 +47,4 @@ export function serviceTool(id: string): Tool | undefined {
   return SERVICES[id]?.tool;
 }
 
-export const TOOL_LABELS: Record<Tool, string> = { postgres: "PostgreSQL", mysql: "MySQL", queue: "Queues", gateway: "API Gateway", vector: "Vector explorer" };
+export const TOOL_LABELS: Record<Tool, string> = { postgres: "PostgreSQL", mysql: "MySQL", queue: "Queues", gateway: "API Gateway", turbopuffer: "turbopuffer", pgvector: "pgvector" };

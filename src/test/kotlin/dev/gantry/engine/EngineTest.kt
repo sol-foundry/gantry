@@ -71,20 +71,18 @@ class EngineTest {
     }
 
     @Test
-    fun `postgres runs the pgvector image and enables the extension only when asked`() {
-        engine.create("shop", services = listOf("postgres"))
-        val compose = engine.appDir("shop").resolve("compose.yml")
-        assertTrue("image: \"postgres:16-alpine\"" in compose.readText())
-        assertFalse("pgvector/pgvector" in compose.readText())
-        assertFalse("pgvector-init" in compose.readText())
-
-        engine.add("shop", "postgres", mapOf("pgvector" to "true"))
-        val on = compose.readText()
-        assertTrue("image: \"pgvector/pgvector:pg16\"" in on)
-        assertFalse("postgres:16-alpine" in on)
-        assertTrue("CREATE EXTENSION IF NOT EXISTS vector" in on)
-        assertTrue("pgvector-init:" in on)
-        assertTrue("pgvector-init" in engine.catalog.resolve("postgres").postUp)
+    fun `pgvector is its own service with the extension job, and postgres stays plain`() {
+        engine.create("shop", services = listOf("postgres", "pgvector"))
+        val compose = engine.appDir("shop").resolve("compose.yml").readText()
+        assertTrue("image: \"postgres:16-alpine\"" in compose)
+        assertTrue("image: \"pgvector/pgvector:pg16\"" in compose)
+        assertTrue("CREATE EXTENSION IF NOT EXISTS vector" in compose)
+        assertTrue("pgvector-init" in engine.catalog.resolve("pgvector").postUp)
+        assertTrue("pgvector-init" !in engine.catalog.resolve("postgres").postUp)
+        assertTrue("pgvector" !in engine.catalog.resolve("postgres").options)
+        val env = env("shop")
+        assertTrue(env.getValue("PGVECTOR_URL").startsWith("postgresql://shop:"))
+        assertTrue("DB_HOST" in env, "postgres keeps its own variables")
     }
 
     @Test

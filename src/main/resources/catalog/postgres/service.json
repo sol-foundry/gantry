@@ -8,8 +8,6 @@
     "password": "{{app_id}}",
     "migrations": "{{dir}}/migrations/postgres",
     "migrate_on_up": "false",
-    "pgvector": "false",
-    "projection": "pca",
     "query_log": "true",
     "query_log_max_rows": "1000",
     "query_log_max_bytes": "1048576",
@@ -29,14 +27,6 @@
     "migrations": {
       "type": "path",
       "help": "Directory of Flyway migrations (V1__init.sql, ...). Point it at your service's own migration folder."
-    },
-    "pgvector": {
-      "type": "boolean",
-      "help": "Use the pgvector image and enable the `vector` extension on every `up`, for embeddings and similarity search. The image is Debian-based where the default one is Alpine, so switch it on a new app: moving an existing database between them can change text sort order and stale text indexes (REINDEX fixes that). `version` must be a major version (16)."
-    },
-    "projection": {
-      "choices": ["pca", "umap"],
-      "help": "With pgvector on: how the explorer flattens a vector column to 2D for its scatter plot. pca is fast and repeatable; umap shows clusters more clearly but is slower and varies a little between runs."
     },
     "migrate_on_up": {
       "type": "boolean",
@@ -62,9 +52,6 @@
   },
   "volumes": [
     "postgres-data"
-  ],
-  "post_up": [
-    "pgvector-init"
   ],
   "dirs": [
     "initdb",

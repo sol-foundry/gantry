@@ -1,0 +1,56 @@
+{
+  "id": "pgvector",
+  "description": "PostgreSQL with the pgvector extension, for embeddings and similarity search. Put *.sql / *.sh seed files in <app dir>/pgvector-initdb; they run on first init only.",
+  "options": {
+    "version": "16",
+    "name": "{{app_id}}",
+    "user": "{{app_id}}",
+    "password": "{{app_id}}",
+    "projection": "pca"
+  },
+  "option_meta": {
+    "name": {
+      "help": "Applied only when the data volume is first created; to change it later run SQL or `gantry destroy` the app."
+    },
+    "user": {
+      "help": "Applied only when the data volume is first created; to change it later run SQL or `gantry destroy` the app."
+    },
+    "password": {
+      "secret": true,
+      "help": "Applied only when the data volume is first created; to change it later run SQL or `gantry destroy` the app."
+    },
+    "version": {
+      "help": "A Postgres major version, such as 16: it picks the pgvector/pgvector:pg<version> image."
+    },
+    "projection": {
+      "choices": [
+        "pca",
+        "umap"
+      ],
+      "help": "How the explorer flattens a vector column to 2D for its scatter plot. pca is fast and repeatable; umap shows clusters more clearly but is slower and varies a little between runs. Can be changed any time."
+    }
+  },
+  "ports": {
+    "main": 5432
+  },
+  "volumes": [
+    "pgvector-data"
+  ],
+  "post_up": [
+    "pgvector-init"
+  ],
+  "dirs": [
+    "pgvector-initdb"
+  ],
+  "env": {
+    "PGVECTOR_HOST": "localhost",
+    "PGVECTOR_PORT": "{{port.main}}",
+    "PGVECTOR_NAME": "{{opt.name}}",
+    "PGVECTOR_USER": "{{opt.user}}",
+    "PGVECTOR_PASSWORD": "{{opt.password}}",
+    "PGVECTOR_URL": "postgresql://{{opt.user|url}}:{{opt.password|url}}@localhost:{{port.main}}/{{opt.name|url}}"
+  },
+  "ui": {
+    "builtin": "pgvector"
+  }
+}

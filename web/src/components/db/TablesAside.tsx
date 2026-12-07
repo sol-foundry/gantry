@@ -15,7 +15,7 @@ export type { TableRef } from "./format";
 type Kind = "" | "table" | "view";
 
 /** The open entry: a solid pill that stands out from hover, with its muted details lightened to stay readable. */
-const ACTIVE =
+export const ACTIVE =
   "bg-primary font-medium text-primary-foreground hover:bg-primary/90 [&_.text-muted-foreground]:text-primary-foreground/70 [&_[data-slot=badge]]:border-primary-foreground/30 [&_[data-slot=badge]]:text-primary-foreground";
 
 const KINDS: { value: Kind; label: string }[] = [

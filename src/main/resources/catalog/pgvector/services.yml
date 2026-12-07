@@ -1,0 +1,38 @@
+  pgvector:
+    image: "pgvector/pgvector:pg{{opt.version}}"
+    container_name: "{{app}}-pgvector"
+    ports:
+      - "127.0.0.1:{{port.main}}:5432"
+    environment:
+      POSTGRES_DB: "{{opt.name}}"
+      POSTGRES_USER: "{{opt.user}}"
+      POSTGRES_PASSWORD: "{{opt.password}}"
+    volumes:
+      - pgvector-data:/var/lib/postgresql/data
+      - "{{dir}}/pgvector-initdb:/docker-entrypoint-initdb.d:ro"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U {{opt.user}} -d {{opt.name}}"]
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      retries: 120
+    restart: unless-stopped
+
+  # One-shot behind a profile: `up --wait` treats any exited container as a failure, even exit 0.
+  # Runs on every `up`, so a data volume that already existed gets the extension too.
+  pgvector-init:
+    image: "pgvector/pgvector:pg{{opt.version}}"
+    container_name: "{{app}}-pgvector-init"
+    profiles: ["init"]
+    environment:
+      PGPASSWORD: "{{opt.password}}"
+    depends_on:
+      pgvector:
+        condition: service_healthy
+    entrypoint:
+      - sh
+      - -c
+      - |
+        psql -h pgvector -U "{{opt.user}}" -d "{{opt.name}}" -v ON_ERROR_STOP=1 \
+          -c 'CREATE EXTENSION IF NOT EXISTS vector' && echo '[pgvector-init] vector extension ready'
+    restart: "no"

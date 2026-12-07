@@ -1,6 +1,6 @@
 # Gantry
 
-**Give every microservice its own local stack.** Gantry runs real Postgres (with optional pgvector), MySQL, Valkey, SQS (ElasticMQ), Kafka
+**Give every microservice its own local stack.** Gantry runs real Postgres, pgvector, MySQL, Valkey, SQS (ElasticMQ), Kafka
 and Temporal for each of your services in Docker on your laptop, so you build and test against the real thing
 before anything launches to staging or production.
 
@@ -12,7 +12,7 @@ Cursor, Codex) look up an app's connection details themselves over MCP.
 - Every app is an isolated Docker Compose project with its own ports, so apps never clash.
 - No cloud account, VPN or shared queues: everything runs on your machine.
 - Built-in explorers for databases and queues; RedisInsight, the Temporal UI and Kafka UI come with their services.
-- Vector search both ways: Postgres with [pgvector](#vector-search) on your machine, or your hosted
+- Vector search both ways: the `pgvector` service on your machine, or your hosted
   [turbopuffer](#vector-search) project, with an explorer, a 2D plot of your embeddings and a sync from stage.
 - Postgres and MySQL run [Flyway](https://flywaydb.org) migrations from your service's own folder, and can be
   synced from a source database such as stage.
@@ -170,7 +170,8 @@ can run SQL and manage containers.
 
 | Name | What it runs | Options (`--set key=value`) |
 |---|---|---|
-| `postgres` | PostgreSQL, optionally with pgvector; see [Vector search](#vector-search) | `version`, `name`, `user`, `password` (generated), `migrations`, `migrate_on_up`, `pgvector`, `projection`, `query_log*` |
+| `postgres` | PostgreSQL | `version`, `name`, `user`, `password` (generated), `migrations`, `migrate_on_up`, `query_log*` |
+| `pgvector` | PostgreSQL with the pgvector extension; see [Vector search](#vector-search) | `version`, `name`, `user`, `password` (generated), `projection` |
 | `valkey` | Valkey, Redis-compatible, plus RedisInsight as its UI | `version`, `maxmemory`, `persist` |
 | `elasticmq` | SQS-compatible queue | `queues`, `max_receive_count` |
 | `temporal` | Temporal dev server | `version`, `search_attributes` |
@@ -396,18 +397,17 @@ sync runs, the button shows a spinner and reopens the progress.
 
 Two ways to give an app a vector database, so you can develop against the same kind you run in production.
 
-**pgvector, locally.** Add Postgres with `pgvector=true`:
+**pgvector, locally.** It is a service of its own, next to `postgres`:
 
 ```bash
-gantry add my-app --service postgres --set pgvector=true
+gantry add my-app --service pgvector --set projection=umap
 ```
 
-It runs the [pgvector](https://github.com/pgvector/pgvector) image (same major `version`) and enables the extension
-with `CREATE EXTENSION IF NOT EXISTS vector` on every `start`, so it also works on a database that already has data.
-The pgvector image is Debian-based where the default one is Alpine; switch it on a new app, because moving an existing
-database between them can change text sort order (a `REINDEX` of text indexes fixes that). Everything else about
-Postgres (explorer, migrations, query log, sync from a source database) works as before. Syncing from a source that
-has pgvector should work, since the copy is a `pg_dump`, but it has not been tried.
+It runs the [pgvector](https://github.com/pgvector/pgvector) image (`version` is the Postgres major version) and
+enables the extension with `CREATE EXTENSION IF NOT EXISTS vector` on every `start`, so it also works on a volume that
+already has data. Seed files go in `<app dir>/pgvector-initdb`. The app gets `PGVECTOR_URL` (and `PGVECTOR_HOST`,
+`_PORT`, `_NAME`, `_USER`, `_PASSWORD`). It has its own explorer, which lists the tables with a vector column and
+opens them read-only; use a migration tool or `psql` to change the schema.
 
 **turbopuffer, hosted.** turbopuffer has no local version, so Gantry doesn't run anything: it keeps the key and
 region, gives the app its settings, and adds an explorer and a sync.

@@ -10,11 +10,12 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import java.nio.file.Path
 import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.ResultSet
 
-const val POSTGRES = "postgres"
+const val PGVECTOR = "pgvector"
 private const val MAX_PAGE = 1000
 private const val MAX_SAMPLE = 2000
 private const val MAX_SEARCH = 200
@@ -47,7 +48,7 @@ private class Table(
 }
 
 /**
- * The vector explorer for a Postgres service with pgvector on: tables that have a `vector` or `halfvec` column are its
+ * The vector explorer for the pgvector service: tables that have a `vector` or `halfvec` column are its
  * "namespaces". Reads only, in read-only transactions; the distance operator follows the table's index (cosine when it
  * has none), and text search is Postgres full-text search.
  */
@@ -56,10 +57,22 @@ class PgvectorExplorer(
 ) : VectorBackend {
     private fun target(app: String): Pair<DatabaseTarget, String> {
         val loaded = engine.loadApp(app)
-        loaded.service(POSTGRES) ?: throw GantryException("app '$app' has no $POSTGRES service")
-        val options = engine.serviceOptions(loaded, POSTGRES)
-        if (options["pgvector"] != "true") throw GantryException("turn on the pgvector option of the $POSTGRES service first")
-        return DatabaseTarget.resolve(engine, app, POSTGRES) to (options["projection"] ?: "pca")
+        val state = loaded.service(PGVECTOR) ?: throw GantryException("app '$app' has no $PGVECTOR service")
+        val options = engine.serviceOptions(loaded, PGVECTOR)
+        val database = options.getValue("name")
+        val target =
+            DatabaseTarget(
+                app = app,
+                service = PGVECTOR,
+                dialect = Dialect.Postgres,
+                jdbcUrl = Dialect.Postgres.jdbcUrl(state.ports.getValue("main"), database),
+                database = database,
+                user = options.getValue("user"),
+                password = options.getValue("password"),
+                migrations = Path.of(""),
+                migrateOnUp = false,
+            )
+        return target to (options["projection"] ?: "pca")
     }
 
     private fun <T> read(

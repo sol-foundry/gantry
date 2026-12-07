@@ -1,6 +1,6 @@
 {{@query_log_proxy}}
 {{@db_service_name}}
-{{@postgres_image}}
+    image: "postgres:{{opt.version}}-alpine"
     environment:
       POSTGRES_DB: "{{opt.name}}"
       POSTGRES_USER: "{{opt.user}}"
@@ -17,5 +17,3 @@
       start_period: 60s
       retries: 120
     restart: unless-stopped
-
-{{@pgvector_init}}

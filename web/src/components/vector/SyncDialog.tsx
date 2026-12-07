@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { DownloadCloudIcon } from "lucide-react";
 import { api } from "@/api";
 import { ErrorAlert } from "@/components/common";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -13,8 +12,19 @@ import type { VectorSyncJob } from "@/types";
 const POLL_MS = 1500;
 
 /** Fills this app's namespaces from another turbopuffer project; turbopuffer does the copying, so nothing passes through here. */
-export function SyncDialog({ app, prefix, onFinished }: { app: string; prefix: string; onFinished: () => void }) {
-  const [open, setOpen] = useState(false);
+export function SyncDialog({
+  app,
+  prefix,
+  open,
+  onOpenChange,
+  onFinished,
+}: {
+  app: string;
+  prefix: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onFinished: () => void;
+}) {
   const [region, setRegion] = useState("");
   const [key, setKey] = useState("");
   const [sourcePrefix, setSourcePrefix] = useState("");
@@ -48,11 +58,7 @@ export function SyncDialog({ app, prefix, onFinished }: { app: string; prefix: s
   const running = job?.state === "running";
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="outline" size="sm" />}>
-        <DownloadCloudIcon />
-        Sync from another project
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Sync from another turbopuffer project</DialogTitle>

@@ -25,10 +25,10 @@ class PgvectorExplorerTest {
 
     private fun explorer(): PgvectorExplorer {
         val home = Files.createTempDirectory("gantry-pgvector")
-        Files.writeString(home.resolve("ports.json"), """{"shop/postgres/main": $port}""")
+        Files.writeString(home.resolve("ports.json"), """{"shop/pgvector/main": $port}""")
         val engine = Engine(home = home, dockerCommand = NO_DOCKER, runtimeLib = TEST_RUNTIME_LIB)
-        engine.create("shop", services = listOf("postgres"))
-        engine.add("shop", "postgres", mapOf("pgvector" to "true", "projection" to "umap"))
+        engine.create("shop", services = listOf("pgvector"))
+        engine.add("shop", "pgvector", mapOf("projection" to "umap"))
         return PgvectorExplorer(engine)
     }
 

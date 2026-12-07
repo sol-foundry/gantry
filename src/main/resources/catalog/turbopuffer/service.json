@@ -19,7 +19,10 @@
       "help": "The turbopuffer region the API calls go to, such as gcp-us-east4 or aws-us-east-1. gcp-us-central1 is compute-constrained, so turbopuffer asks new workloads to pick another."
     },
     "projection": {
-      "choices": ["pca", "umap"],
+      "choices": [
+        "pca",
+        "umap"
+      ],
       "help": "How the explorer flattens vectors to 2D for its scatter plot: pca is fast and repeatable, umap shows clusters more clearly but is slower and varies a little between runs. Can be changed any time."
     },
     "endpoint": {
@@ -36,6 +39,6 @@
     "TURBOPUFFER_NAMESPACE_PREFIX": "{{opt.namespace_prefix}}"
   },
   "ui": {
-    "builtin": "vector"
+    "builtin": "turbopuffer"
   }
 }
