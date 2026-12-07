@@ -59,6 +59,12 @@ data class NamespaceInfo(
     val textAttributes: List<String> = emptyList(),
     /** `pca` or `umap`: how the dashboard flattens the vectors, from the service's `projection` option. */
     val projection: String = "pca",
+    /** Whether the dashboard may offer to delete it (a pgvector table is dropped with the SQL explorer instead). */
+    val deletable: Boolean = true,
+    /** What the search box accepts: `BM25` for turbopuffer, `full-text` for Postgres. */
+    val textSearch: String = "BM25",
+    /** What filters are written in: turbopuffer's JSON filters, or a SQL condition for Postgres. */
+    val filterSyntax: String = "json",
 )
 
 @Serializable
@@ -112,11 +118,47 @@ class VectorTarget(
     }
 }
 
+/** What the vector explorer page needs from a vector store: turbopuffer namespaces, or pgvector tables. */
+interface VectorBackend {
+    fun namespaces(app: String): NamespaceList
+
+    fun namespace(
+        app: String,
+        name: String,
+    ): NamespaceInfo
+
+    fun rows(
+        app: String,
+        name: String,
+        limit: Int,
+        after: JsonElement?,
+        filters: JsonElement? = null,
+        withVectors: Boolean = false,
+    ): RowsPage
+
+    fun sample(
+        app: String,
+        name: String,
+        limit: Int,
+    ): List<JsonObject>
+
+    fun search(
+        app: String,
+        name: String,
+        request: SearchRequest,
+    ): List<JsonObject>
+
+    fun delete(
+        app: String,
+        name: String,
+    )
+}
+
 /** Looks into the app's turbopuffer namespaces, always inside its `namespace_prefix`. */
 class VectorExplorer(
     private val engine: Engine,
     private val client: (endpoint: String, apiKey: String) -> TurbopufferClient = { endpoint, key -> TurbopufferClient(endpoint, key) },
-) {
+) : VectorBackend {
     private fun target(app: String): VectorTarget = VectorTarget.resolve(engine, app, client)
 
     /** A namespace outside the prefix belongs to something else in the same project: refuse it by name. */
@@ -129,7 +171,7 @@ class VectorExplorer(
         return name
     }
 
-    fun namespaces(app: String): NamespaceList {
+    override fun namespaces(app: String): NamespaceList {
         val target = target(app)
         val all = target.client.namespaces(target.prefix).sorted()
         val listed =
@@ -141,7 +183,7 @@ class VectorExplorer(
         return NamespaceList(target.prefix, listed, all.size > MAX_LISTED)
     }
 
-    fun namespace(
+    override fun namespace(
         app: String,
         name: String,
     ): NamespaceInfo {
@@ -181,13 +223,13 @@ class VectorExplorer(
     }
 
     /** Rows in id order, the way turbopuffer's export is paged: ask for ids after the last one seen. */
-    fun rows(
+    override fun rows(
         app: String,
         name: String,
         limit: Int,
         after: JsonElement?,
-        filters: JsonElement? = null,
-        withVectors: Boolean = false,
+        filters: JsonElement?,
+        withVectors: Boolean,
     ): RowsPage {
         val target = target(app)
         val size = limit.coerceIn(1, if (withVectors) MAX_SAMPLE else MAX_PAGE)
@@ -204,13 +246,13 @@ class VectorExplorer(
     }
 
     /** The first rows by id with their vectors, for the dashboard to flatten to 2D. */
-    fun sample(
+    override fun sample(
         app: String,
         name: String,
         limit: Int,
     ): List<JsonObject> = rows(app, name, limit, null, withVectors = true).rows
 
-    fun search(
+    override fun search(
         app: String,
         name: String,
         request: SearchRequest,
@@ -249,7 +291,7 @@ class VectorExplorer(
             .map(::withoutVectors)
     }
 
-    fun delete(
+    override fun delete(
         app: String,
         name: String,
     ) {

@@ -1,8 +1,10 @@
 package dev.gantry.server
 
 import dev.gantry.engine.GantryException
+import dev.gantry.vector.POSTGRES
 import dev.gantry.vector.SearchRequest
-import dev.gantry.vector.VectorExplorer
+import dev.gantry.vector.TURBOPUFFER
+import dev.gantry.vector.VectorBackend
 import dev.gantry.vector.VectorSync
 import dev.gantry.vector.VectorSyncRequest
 import io.ktor.http.HttpStatusCode
@@ -44,17 +46,17 @@ private data class SearchResponse(
 
 /** Explorer routes for the app's vector services (turbopuffer): namespaces, schema, rows, search and a sample to plot. */
 internal fun Route.vectorRoutes(
-    explorer: VectorExplorer,
+    backends: Map<String, VectorBackend>,
     sync: VectorSync,
 ) {
     route("/apps/{app}/vector") {
-        get("/namespaces") { call.respond(blocking { explorer.namespaces(app()) }) }
-        get("/namespace") { call.respond(blocking { explorer.namespace(app(), call.request.queryParameters.getOrFail("name")) }) }
+        get("/namespaces") { call.respond(blocking { explorer(backends).namespaces(app()) }) }
+        get("/namespace") { call.respond(blocking { explorer(backends).namespace(app(), call.request.queryParameters.getOrFail("name")) }) }
         get("/rows") {
             val q = call.request.queryParameters
             val page =
                 blocking {
-                    explorer.rows(
+                    explorer(backends).rows(
                         app(),
                         q.getOrFail("name"),
                         q["limit"]?.toIntOrNull() ?: PAGE_DEFAULT,
@@ -67,13 +69,15 @@ internal fun Route.vectorRoutes(
         get("/sample") {
             val q = call.request.queryParameters
             call.respond(
-                SampleResponse(blocking { explorer.sample(app(), q.getOrFail("name"), q["limit"]?.toIntOrNull() ?: SAMPLE_DEFAULT) }),
+                SampleResponse(
+                    blocking { explorer(backends).sample(app(), q.getOrFail("name"), q["limit"]?.toIntOrNull() ?: SAMPLE_DEFAULT) },
+                ),
             )
         }
         post("/search") {
             val name = call.request.queryParameters.getOrFail("name")
             val request = call.receive<SearchRequest>().let { if (it.limit <= 0) it.copy(limit = SEARCH_DEFAULT) else it }
-            call.respond(SearchResponse(blocking { explorer.search(app(), name, request) }))
+            call.respond(SearchResponse(blocking { explorer(backends).search(app(), name, request) }))
         }
         post("/sync") {
             val request = call.receive<VectorSyncRequest>()
@@ -84,10 +88,16 @@ internal fun Route.vectorRoutes(
             if (job == null) call.respond(HttpStatusCode.NotFound, ErrorBody("no such sync")) else call.respond(job)
         }
         post("/namespace/delete") {
-            blocking { explorer.delete(app(), call.request.queryParameters.getOrFail("name")) }
+            blocking { explorer(backends).delete(app(), call.request.queryParameters.getOrFail("name")) }
             call.respond(Ok())
         }
     }
+}
+
+/** The store the request is about: `?service=turbopuffer` (the default) or `?service=postgres` for pgvector. */
+private fun RoutingContext.explorer(backends: Map<String, VectorBackend>): VectorBackend {
+    val chosen = call.request.queryParameters["service"] ?: TURBOPUFFER
+    return backends[chosen] ?: throw GantryException("'$chosen' has no vector explorer (choose $TURBOPUFFER or $POSTGRES)")
 }
 
 /** A query-string value that is JSON (an id, a filter); a bare word is taken as a string id. */
