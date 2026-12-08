@@ -315,6 +315,54 @@ class EngineTest {
     }
 
     @Test
+    fun `temporal registers search attributes on every up, for databases that already exist`() {
+        engine.create("shop")
+        engine.add("shop", "temporal", mapOf("search_attributes" to "UserId=keyword, Count=Int"))
+
+        val init =
+            engine
+                .appDir("shop")
+                .resolve("compose.yml")
+                .readText()
+                .substringAfter("  temporal-init:\n")
+        assertTrue("profiles: [\"init\"]" in init)
+        assertTrue("search-attribute create --address temporal:7233 --name UserId --type Keyword " in init)
+        assertTrue("search-attribute create --address temporal:7233 --name Count --type Int " in init)
+        assertEquals(listOf("temporal-init"), engine.catalog.resolve("temporal").postUp)
+    }
+
+    @Test
+    fun `invalid temporal search attributes are rejected and not saved`() {
+        engine.create("shop", services = listOf("temporal"))
+
+        listOf("UserId", "UserId=Nope", "1st=Keyword", "a;rm -rf /=Keyword", "UserId=Keyword;rm").forEach { attrs ->
+            assertFailsWith<GantryException>(attrs) { engine.add("shop", "temporal", mapOf("search_attributes" to attrs)) }
+        }
+        assertEquals(emptyMap(), engine.loadApp("shop").service("temporal")!!.options)
+    }
+
+    @Test
+    fun `temporal persists to a SQLite file in a named volume by default`() {
+        engine.create("shop", services = listOf("temporal"))
+
+        val compose = engine.appDir("shop").resolve("compose.yml").readText()
+        assertTrue("      - --db-filename=/home/temporal/temporal.db\n" in compose)
+        assertTrue("    volumes:\n      - temporal-data:/home/temporal\n" in compose)
+        assertTrue("\nvolumes:\n  temporal-data:\n" in compose, "volume must be declared at top level")
+    }
+
+    @Test
+    fun `temporal with persist off runs in memory`() {
+        engine.create("shop", services = listOf("temporal"))
+        engine.add("shop", "temporal", mapOf("persist" to "false"))
+
+        val compose = engine.appDir("shop").resolve("compose.yml").readText()
+        assertFalse("--db-filename" in compose)
+        assertFalse("temporal-data" in compose)
+        assertFailsWith<GantryException> { engine.add("shop", "temporal", mapOf("persist" to "yes")) }
+    }
+
+    @Test
     fun `fullstack preset builds a valid app`() {
         assertEquals(4, engine.create("shop", preset = "fullstack").services.size)
     }

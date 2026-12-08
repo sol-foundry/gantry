@@ -20,6 +20,9 @@ object Template {
         mapOf(
             "queues_block" to ::queuesBlock,
             "temporal_search_attrs" to ::temporalSearchAttributes,
+            "temporal_create_search_attrs" to ::temporalCreateSearchAttributes,
+            "temporal_storage_args" to ::temporalStorageArgs,
+            "temporal_data_mount" to ::temporalDataMount,
             "valkey_persistence_args" to ::valkeyPersistenceArgs,
             "valkey_data_mount" to ::valkeyDataMount,
             "kafka_create_topics" to ::kafkaCreateTopics,
@@ -92,12 +95,21 @@ object Template {
         }
 
     private fun temporalSearchAttributes(context: Context): List<String> =
-        context
-            .getValue("opt.search_attributes")
-            .split(",")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .map { "      - --search-attribute=$it" }
+        parseSearchAttributes(context.getValue("opt.search_attributes")).map { "      - --search-attribute=${it.name}=${it.type}" }
+
+    /** Shell lines for the temporal-init job; names and types are validated, so they are safe to splice in. */
+    private fun temporalCreateSearchAttributes(context: Context): List<String> =
+        parseSearchAttributes(context.getValue("opt.search_attributes")).map {
+            "        temporal operator search-attribute create --address temporal:7233 --name ${it.name} --type ${it.type} " +
+                "> /dev/null && echo \"[temporal-init] ${it.name}\""
+        }
+
+    /** The dev server keeps everything in memory unless given a database file; the image's user owns /home/temporal. */
+    private fun temporalStorageArgs(context: Context): List<String> =
+        if (context.getValue("opt.persist") == "true") listOf("      - --db-filename=$TEMPORAL_DB") else emptyList()
+
+    private fun temporalDataMount(context: Context): List<String> =
+        if (context.getValue("opt.persist") == "true") listOf("    volumes:", "      - temporal-data:/home/temporal") else emptyList()
 
     /** Shell lines for the kafka-init job; names and counts are validated, so they are safe to splice in. */
     private fun kafkaCreateTopics(context: Context): List<String> =
@@ -269,6 +281,33 @@ fun parseTopics(
         TopicSpec(name, item.substringAfter(":", "").ifEmpty { null }?.let(::count) ?: fallback)
     }
 }
+
+private const val TEMPORAL_DB = "/home/temporal/temporal.db"
+
+/** The types `temporal operator search-attribute create` accepts. */
+private val searchAttributeTypes = listOf("Keyword", "Text", "Int", "Double", "Bool", "Datetime", "KeywordList")
+private val searchAttributeNameRule = Regex("^[A-Za-z][A-Za-z0-9_]{0,63}$")
+
+data class SearchAttributeSpec(
+    val name: String,
+    val type: String,
+)
+
+/** Parses `Name=Type,...`; types match case-insensitively and come back in Temporal's spelling. */
+fun parseSearchAttributes(spec: String): List<SearchAttributeSpec> =
+    spec.split(",").map { it.trim() }.filter { it.isNotEmpty() }.map { item ->
+        val name = item.substringBefore("=").trim()
+        if (!searchAttributeNameRule.matches(name)) {
+            throw GantryException("invalid search attribute name '$name' (start with a letter; use letters, digits and '_')")
+        }
+        val type = item.substringAfter("=", "").trim()
+        val canonical =
+            searchAttributeTypes.firstOrNull { it.equals(type, ignoreCase = true) }
+                ?: throw GantryException(
+                    "search attribute '$name' needs a type: $name=<${searchAttributeTypes.joinToString("|")}>, got '$item'",
+                )
+        SearchAttributeSpec(name, canonical)
+    }
 
 data class QueueSpec(
     val name: String,

@@ -1,14 +1,34 @@
 {
   "id": "temporal",
-  "description": "Temporal dev server. Register search attributes with --set search_attributes=Name=Type,... (Keyword|Int|Text|Bool|Double|Datetime).",
+  "description": "Temporal dev server. Register search attributes with --set search_attributes=Name=Type,... (Keyword|Int|Text|Bool|Double|Datetime|KeywordList). Workflows persist across restarts unless persist=false; memory sets the container's ceiling.",
   "options": {
     "version": "1.7.2",
-    "search_attributes": ""
+    "search_attributes": "",
+    "memory": "2g",
+    "persist": "true"
+  },
+  "option_meta": {
+    "search_attributes": {
+      "help": "Name=Type,... registered on every `up` when missing. Type is Keyword, Int, Text, Bool, Double, Datetime or KeywordList."
+    },
+    "memory": {
+      "help": "Memory ceiling for the dev server's container, e.g. 2g or 1536m. It holds every workflow's history, so long ingests need more."
+    },
+    "persist": {
+      "type": "boolean",
+      "help": "Keep workflows, namespaces and search attributes across restarts (a SQLite file in a Docker volume until the app is destroyed)."
+    }
   },
   "ports": {
     "grpc": 7233,
     "ui": 8233
   },
+  "volumes": [
+    "temporal-data"
+  ],
+  "post_up": [
+    "temporal-init"
+  ],
   "env": {
     "TEMPORAL_ADDRESS": "localhost:{{port.grpc}}",
     "TEMPORAL_NAMESPACE": "default"
