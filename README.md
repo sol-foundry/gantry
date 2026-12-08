@@ -171,7 +171,7 @@ can run SQL and manage containers.
 | `postgres` | PostgreSQL | `version`, `name`, `user`, `password` (generated), `migrations`, `migrate_on_up`, `query_log*` |
 | `valkey` | Valkey, Redis-compatible, plus RedisInsight as its UI | `version`, `maxmemory`, `persist` |
 | `elasticmq` | SQS-compatible queue | `queues`, `max_receive_count` |
-| `temporal` | Temporal dev server | `version`, `search_attributes` |
+| `temporal` | Temporal dev server | `version`, `search_attributes`, `memory`, `persist` |
 | `kafka` | Apache Kafka (single KRaft broker), plus Kafka UI | `version`, `topics`, `partitions` |
 | `mysql` | MySQL | `version`, `name`, `user`, `password`, `root_password` (generated), `migrations`, `migrate_on_up`, `query_log*` |
 | `gateway` | API gateway for REST (Apache APISIX) and WebSocket on one port, with login checks; see [API gateway](#api-gateway) | `version`, `upstream`, `node_version` |
@@ -180,7 +180,10 @@ can run SQL and manage containers.
 `gantry services` prints the same list with defaults.
 
 - `queues` — `name[:visibilitySecs[:dlqName]],...`; each queue gets a dead-letter queue (default `<name>-dlq`).
-- `search_attributes` — `Name=Type,...` registered on the Temporal dev server.
+- `search_attributes` — `Name=Type,...` (`Keyword`, `Text`, `Int`, `Double`, `Bool`, `Datetime`, `KeywordList`), registered
+  on the Temporal dev server on every `start` when missing. An attribute can't change type once registered.
+- `memory` (temporal) — the dev server's memory ceiling, e.g. `2g` (the default) or `1536m`. Long ingests keep many
+  workflow histories in memory; past the ceiling the container is OOM-killed and restarts.
 - `tables` (dynamodb) — `name:hash[,range][+index=hash[,range][/keys]]...[~ttl]`, tables separated by `;`; each is
   created on every `start` when missing. A key is `attr` or `attr#N` (`S`, the default, `N` or `B`); `+index` adds a
   global secondary index projecting all attributes, or only keys with `/keys`; `~attr` turns on TTL. For example
@@ -283,7 +286,7 @@ for the database alone), and the service's status is the worse of the two.
 | Valkey | only with `persist=true` (Docker volume, append-only file) | `gantry destroy`, `docker volume rm/prune` |
 | Queue messages | no (in-memory); declared queues are recreated | — |
 | Kafka messages | no (kept in the container, removed by `stop`); declared topics are recreated | — |
-| Temporal workflows | no (dev server is in-memory); search attributes are re-registered | — |
+| Temporal workflows | yes, unless `persist=false` (SQLite file in a Docker volume) | `gantry destroy`, `docker volume rm/prune` |
 
 Turn Valkey persistence on with `gantry add my-app --service valkey --set persist=true`, or from the dashboard via the
 service's **Settings**; changes apply at once if the app is running, else on the next start. Turning it off keeps the volume, so turning it on

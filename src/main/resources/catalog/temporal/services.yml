@@ -5,7 +5,9 @@
       - server
       - start-dev
       - --ip=0.0.0.0
+{{@temporal_storage_args}}
 {{@temporal_search_attrs}}
+{{@temporal_data_mount}}
     ports:
       - "127.0.0.1:{{port.grpc}}:7233"
       - "127.0.0.1:{{port.ui}}:8233"
@@ -16,3 +18,20 @@
       retries: 20
       start_period: 10s
     restart: unless-stopped
+
+  # start-dev registers --search-attribute only when it creates the database, so on a persisted one attributes added
+  # later would be ignored. `create` is a no-op for an attribute that exists with the same type.
+  temporal-init:
+    image: "temporalio/temporal:{{opt.version}}"
+    container_name: "{{app}}-temporal-init"
+    profiles: ["init"]
+    depends_on:
+      temporal:
+        condition: service_healthy
+    entrypoint:
+      - sh
+      - -c
+      - |
+        echo "[temporal-init] ensuring search attributes"
+{{@temporal_create_search_attrs}}
+    restart: "no"
