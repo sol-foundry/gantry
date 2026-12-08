@@ -5,6 +5,7 @@ import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class LimitsTest {
@@ -51,6 +52,28 @@ class LimitsTest {
         engine.add("shop", "valkey", mapOf("maxmemory" to "2gb"))
 
         assertTrue("    mem_limit: ${2048 + 256}m\n" in services("shop").getValue("valkey"))
+    }
+
+    @Test
+    fun `temporal's ceiling is its memory option`() {
+        engine.create("shop", services = listOf("temporal"))
+        assertTrue("    cpus: 1\n    mem_limit: 2048m\n" in services("shop").getValue("temporal"))
+
+        engine.add("shop", "temporal", mapOf("memory" to "4g"))
+        assertTrue("    mem_limit: 4096m\n" in services("shop").getValue("temporal"))
+
+        engine.add("shop", "temporal", mapOf("memory" to "1536m"))
+        assertTrue("    mem_limit: 1536m\n" in services("shop").getValue("temporal"))
+    }
+
+    @Test
+    fun `an unreadable or tiny temporal memory is refused and not saved`() {
+        engine.create("shop", services = listOf("temporal"))
+
+        listOf("lots", "2 tb", "128m", "").forEach { memory ->
+            assertFailsWith<GantryException>(memory) { engine.add("shop", "temporal", mapOf("memory" to memory)) }
+        }
+        assertEquals(emptyMap(), engine.loadApp("shop").service("temporal")!!.options)
     }
 
     @Test

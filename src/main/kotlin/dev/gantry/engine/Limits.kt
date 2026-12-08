@@ -30,7 +30,8 @@ val RESOURCE_LIMITS =
         // Without the query log the database runs under the service's own name.
         "postgres" to ResourceLimit(1.5, 1024),
         "mysql" to ResourceLimit(1.5, 1024),
-        "temporal" to ResourceLimit(1.0, 512),
+        // The dev server holds every workflow's history in memory; its ceiling is the `memory` option (see [limitFor]).
+        "temporal" to ResourceLimit(1.0, 2048),
         "valkey" to ResourceLimit(0.5, 512 + VALKEY_OVERHEAD_MB),
         "redisinsight" to ResourceLimit(0.5, 512),
         "dynamodb" to ResourceLimit(1.0, 1024),
@@ -63,16 +64,17 @@ internal fun limitFor(
     return when {
         name == service && service in DATABASE_SERVICES && queryLogOn(context) -> QUERY_LOG_PROXY_LIMIT
         name == "valkey" -> RESOURCE_LIMITS.getValue("valkey").copy(memoryMb = valkeyMemoryMb(context) + VALKEY_OVERHEAD_MB)
+        name == "temporal" -> RESOURCE_LIMITS.getValue("temporal").copy(memoryMb = temporalMemoryMb(context))
         name.endsWith("-init") -> INIT_LIMIT
         else -> RESOURCE_LIMITS[name] ?: DEFAULT_LIMIT
     }
 }
 
-private val valkeyMemory = Regex("""^(\d+)\s*(b|k|kb|m|mb|g|gb)?$""", RegexOption.IGNORE_CASE)
+private val memorySize = Regex("""^(\d+)\s*(b|k|kb|m|mb|g|gb)?$""", RegexOption.IGNORE_CASE)
 
-/** Valkey's `maxmemory` in MiB (`512mb`, `1gb`, `1073741824`); 512 when it cannot be read. */
-private fun valkeyMemoryMb(context: Context): Int {
-    val match = valkeyMemory.matchEntire(context["opt.maxmemory"]?.trim().orEmpty()) ?: return 512
+/** A size like `512mb`, `1gb`, `2g` or `1073741824` (bytes) in MiB; null when it cannot be read. */
+private fun memoryMb(value: String?): Int? {
+    val match = memorySize.matchEntire(value?.trim().orEmpty()) ?: return null
     val amount = match.groupValues[1].toLong()
     val bytes =
         when (match.groupValues[2].lowercase()) {
@@ -81,7 +83,21 @@ private fun valkeyMemoryMb(context: Context): Int {
             "g", "gb" -> amount * 1024 * 1024 * 1024
             else -> amount
         }
-    return (bytes / (1024 * 1024)).toInt().coerceAtLeast(64)
+    return (bytes / (1024 * 1024)).toInt()
+}
+
+/** Valkey's `maxmemory` in MiB; 512 when it cannot be read. */
+private fun valkeyMemoryMb(context: Context): Int = (memoryMb(context["opt.maxmemory"]) ?: 512).coerceAtLeast(64)
+
+/** Below this the dev server cannot start its services. */
+private const val TEMPORAL_MIN_MB = 256
+
+/** Temporal's `memory` option in MiB; rejected when unreadable or too small, so the app keeps its last good value. */
+private fun temporalMemoryMb(context: Context): Int {
+    val value = context["opt.memory"] ?: return RESOURCE_LIMITS.getValue("temporal").memoryMb
+    val mb = memoryMb(value) ?: throw GantryException("temporal memory must be a size like 2g or 1536m, got '$value'")
+    if (mb < TEMPORAL_MIN_MB) throw GantryException("temporal memory must be at least ${TEMPORAL_MIN_MB}m, got '$value'")
+    return mb
 }
 
 /** A top-level service in a catalog fragment: two spaces, its name, a colon. */
